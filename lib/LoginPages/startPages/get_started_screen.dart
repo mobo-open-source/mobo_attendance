@@ -20,7 +20,6 @@ class GetStartedScreen extends StatefulWidget {
 }
 
 class _GetStartedScreenState extends State<GetStartedScreen> {
-
   /// Returns the appropriate image path based on platform.
   ///
   /// On iOS, uses the image with suffix `ios.jpg`. For other platforms, uses `.jpg`.
@@ -42,19 +41,19 @@ class _GetStartedScreenState extends State<GetStartedScreen> {
       'image': _getImagePath('1'),
       'title': 'Manage Your Attendance',
       'description':
-      'Easily track your daily clock-ins, clock-outs, and working hours.',
+          'Easily track your daily clock-ins, clock-outs, and working hours.',
     },
     {
       'image': _getImagePath('2'),
       'title': 'Request and Track Leave',
       'description':
-      'Submit leave requests, check approvals, and monitor leave balances in real-time.',
+          'Submit leave requests, check approvals, and monitor leave balances in real-time.',
     },
     {
       'image': _getImagePath('3'),
       'title': 'Monitor Work Hours',
       'description':
-      'Get insights on your attendance patterns and ensure accurate reporting every day.',
+          'Get insights on your attendance patterns and ensure accurate reporting every day.',
     },
   ];
 

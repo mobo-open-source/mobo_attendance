@@ -1,6 +1,8 @@
+import '../../../../CommonWidgets/shared/widgets/mobo_submit_button.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../../../../CommonWidgets/shared/widgets/mobo_employee_tile.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
@@ -12,6 +14,7 @@ import '../../../../CommonWidgets/core/providers/language_provider.dart';
 import '../../../../CommonWidgets/globals.dart';
 import '../bloc/attendance_form_bloc.dart';
 import '../widgets/attendance_personal_info.dart';
+import '../../../../CommonWidgets/shared/widgets/mobo_form_card.dart';
 
 /// A screen widget to update attendance information of a specific employee.
 ///
@@ -54,6 +57,7 @@ class _AttendanceFormUpdateState extends State<AttendanceFormUpdate> {
   late TextEditingController checkInController;
   late TextEditingController checkOutController;
   late int selectedEmployeeId;
+  bool _isEmployeePickerOpen = false;
   late String selectedEmployeeName;
   late String selectedEmployeeImage;
   late String selectedEmployeeJob;
@@ -151,9 +155,7 @@ class _AttendanceFormUpdateState extends State<AttendanceFormUpdate> {
       height: 60,
       width: 60,
       decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withOpacity(0.2)
-            : AppStyle.primaryColor.withOpacity(0.2),
+        color: AppStyle.primaryColor.withOpacity(0.2),
         borderRadius: BorderRadius.circular(27.5),
       ),
       alignment: Alignment.center,
@@ -163,7 +165,7 @@ class _AttendanceFormUpdateState extends State<AttendanceFormUpdate> {
               style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
-                color: isDark ? Colors.white : AppStyle.primaryColor,
+                color: AppStyle.primaryColor,
               ),
             )
           : const Icon(Icons.person, size: 30, color: AppStyle.primaryColor),
@@ -173,13 +175,14 @@ class _AttendanceFormUpdateState extends State<AttendanceFormUpdate> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final translationService = context.read<LanguageProvider>();
     return WillPopScope(
       onWillPop: _handleBack,
       child: Scaffold(
-        backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+        backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
         appBar: AppBar(
           elevation: 0,
-          backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+          backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
           surfaceTintColor: Colors.transparent,
           leading: IconButton(
             icon: Icon(
@@ -209,247 +212,103 @@ class _AttendanceFormUpdateState extends State<AttendanceFormUpdate> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     /// Employee Information Section
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 24),
-                      decoration: BoxDecoration(
-                        color: isDark ? Colors.grey[850] : Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: isDark
-                                ? Colors.black.withOpacity(0.18)
-                                : Colors.black.withOpacity(0.06),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
+                    /// (Mobo Billing "Create Invoice" customer card)
+                    MoboFormCard(
+                      title:
+                          (translationService.getCached(
+                            'Employee Information',
+                          ) ??
+                          'Employee Information'),
+                      children: [
+                        MoboInlineDropdown<Map<String, dynamic>>(
+                          label:
+                              (translationService.getCached('Employee') ??
+                              'Employee'),
+                          hintText:
+                              (translationService.getCached(
+                                'Search employees...',
+                              ) ??
+                              'Search employees...'),
+                          leadingIcon: HugeIcons.strokeRoundedUser,
+                          selectedLabel: selectedEmployeeId > 0
+                              ? selectedEmployeeName
+                              : null,
+                          items: widget.employees.cast<Map<String, dynamic>>(),
+                          titleBuilder: (e) => (e['name'] ?? '').toString(),
+                          subtitleBuilder: (e) {
+                            final mail = e['work_email'];
+                            return (mail is String && mail.isNotEmpty)
+                                ? mail
+                                : null;
+                          },
+                          leadingBuilder: (e) => ClipOval(
+                            child: SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: FittedBox(
+                                fit: BoxFit.cover,
+                                child: buildImage(
+                                  e['image_1920'] is String
+                                      ? e['image_1920'] as String
+                                      : null,
+                                  isDark,
+                                  name: (e['name'] ?? '').toString(),
+                                ),
+                              ),
+                            ),
+                          ),
+                          onOpenChanged: (open) {
+                            if (mounted) {
+                              setState(() => _isEmployeePickerOpen = open);
+                            }
+                          },
+                          isItemSelected: (e) => e['id'] == selectedEmployeeId,
+                          emptyText:
+                              (translationService.getCached(
+                                'No employees found',
+                              ) ??
+                              'No employees found'),
+                          onItemTap: (item) {
+                            FocusScope.of(context).unfocus();
+                            setState(() {
+                              selectedEmployeeId = item['id'];
+                              selectedEmployeeName = item['name'];
+                              selectedEmployeeImage =
+                                  item['image_1920'] is String
+                                  ? item['image_1920'] as String
+                                  : '';
+                              selectedEmployeeJob =
+                                  item['job_id'] is List &&
+                                      (item['job_id'] as List).length > 1
+                                  ? item['job_id'][1]
+                                  : '';
+                              selectedEmployeeEmail =
+                                  item['work_email'] is String
+                                  ? item['work_email'] as String
+                                  : '';
+                              _markDirty();
+                            });
+                          },
+                        ),
+                        if (selectedEmployeeId > 0 &&
+                            !_isEmployeePickerOpen) ...[
+                          const SizedBox(height: 16),
+                          MoboEmployeeTile(
+                            avatar: selectedEmployeeImage.isNotEmpty
+                                ? buildImage(
+                                    selectedEmployeeImage,
+                                    isDark,
+                                    name: selectedEmployeeName,
+                                  )
+                                : _placeholder(selectedEmployeeName, isDark),
+                            name: selectedEmployeeName,
+                            job: selectedEmployeeJob,
+                            email: selectedEmployeeEmail,
+                            onRemove: () =>
+                                setState(() => selectedEmployeeId = 0),
                           ),
                         ],
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          /// Section Header
-                          Container(
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              borderRadius: const BorderRadius.only(
-                                topLeft: Radius.circular(16),
-                                topRight: Radius.circular(16),
-                              ),
-                            ),
-                            child: tr(
-                              'Employee Information',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                                color: isDark ? Colors.white : Colors.grey[900],
-                                letterSpacing: -0.3,
-                              ),
-                            ),
-                          ),
-                          Divider(
-                            height: 1,
-                            color: isDark ? Colors.grey[700] : Colors.grey[200],
-                          ),
-                          /// Editable Employee Dropdown
-                          if (selectedEmployeeId == 0)
-                            Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                tr(
-                                  'Employee',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w400,
-                                    color: isDark
-                                        ? Colors.white70
-                                        : const Color(0xff7F7F7F),
-                                  ),
-                                ),
-
-                                const SizedBox(height: 10),
-                                AttendancePersonalInfo(
-                                  label: "Employee",
-                                  value: selectedEmployeeName,
-                                  prefixIcon: HugeIcons.strokeRoundedUser,
-                                  isEditing: true,
-                                  dropdownItems: widget.employees,
-                                  selectedId: selectedEmployeeId,
-                                  onDropdownChanged: (item) {
-                                    if (item != null) {
-                                      setState(() {
-                                        selectedEmployeeId = item['id'];
-                                        selectedEmployeeName = item['name'];
-                                        selectedEmployeeImage = item['image_1920'];
-                                        selectedEmployeeJob = item['job_id'][1];
-                                        selectedEmployeeEmail = item['work_email'];
-                                        _markDirty();
-                                      });
-                                    }
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                          /// Display Employee Card
-                          if (selectedEmployeeId > 0)
-                            Padding(
-                              padding: const EdgeInsets.all(16.0),
-                              child: Card(
-                                margin: const EdgeInsets.only(top: 0),
-                                elevation: 2,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                color: isDark ? Colors.grey[850] : Colors.white,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16.0),
-                                  child: Row(
-                                    children: [
-                                      CircleAvatar(
-                                        radius: 30,
-                                        backgroundColor: isDark ? Colors.grey[100] : Colors.grey[200],
-                                        child:
-                                        selectedEmployeeImage != null &&
-                                            selectedEmployeeImage!.isNotEmpty
-                                            ? ClipOval(
-                                                child: buildImage(
-                                                  selectedEmployeeImage,
-                                                  isDark,
-                                                  name: selectedEmployeeName,
-                                                ),
-                                              )
-                                            : _placeholder(
-                                              selectedEmployeeName,
-                                                isDark,
-                                              ),
-                                      ),
-                                      const SizedBox(width: 16),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    selectedEmployeeName,
-                                                    style: TextStyle(
-                                                      fontWeight: FontWeight.bold,
-                                                      fontSize: 16,
-                                                      color:
-                                                          Theme.of(
-                                                                context,
-                                                              ).brightness ==
-                                                              Brightness.dark
-                                                          ? Colors.white
-                                                          : Colors.black87,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 8),
-                                            if (selectedEmployeeJob != null)
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                  top: 2,
-                                                ),
-                                                child: Row(
-                                                  children: [
-                                                    Icon(
-                                                      HugeIcons.strokeRoundedWork,
-                                                      size: 14,
-                                                      color: isDark
-                                                          ? Colors.grey[400]
-                                                          : Colors.grey[600],
-                                                    ),
-                                                    const SizedBox(width: 6),
-                                                    Expanded(
-                                                      child: Text(
-                                                        selectedEmployeeJob!,
-                                                        style: TextStyle(
-                                                          color: isDark
-                                                              ? Colors.grey[300]
-                                                              : Colors.grey[600],
-                                                          fontSize: 13,
-                                                        ),
-                                                        maxLines: 2,
-                                                        overflow:
-                                                            TextOverflow.ellipsis,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            const SizedBox(height: 8),
-                                            if (selectedEmployeeEmail != null)
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                  top: 2,
-                                                ),
-                                                child: Row(
-                                                  children: [
-                                                    Icon(
-                                                      HugeIcons.strokeRoundedMail02,
-                                                      size: 14,
-                                                      color: isDark
-                                                          ? Colors.grey[400]
-                                                          : Colors.grey[600],
-                                                    ),
-                                                    const SizedBox(width: 6),
-                                                    Expanded(
-                                                      child: Text(
-                                                        selectedEmployeeEmail!,
-                                                        style: TextStyle(
-                                                          color: isDark
-                                                              ? Colors.grey[300]
-                                                              : Colors.grey[600],
-                                                          fontSize: 13,
-                                                        ),
-                                                        maxLines: 2,
-                                                        overflow:
-                                                            TextOverflow.ellipsis,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          left: 8.0,
-                                        ),
-                                        child: IconButton(
-                                          constraints: const BoxConstraints(
-                                            minWidth: 48,
-                                            minHeight: 48,
-                                          ),
-                                          icon: Icon(
-                                            HugeIcons
-                                                .strokeRoundedCancelCircleHalfDot,
-                                            color: isDark
-                                                ? Colors.grey[400]
-                                                : Colors.grey[600],
-                                            size: 24,
-                                          ),
-                                          onPressed: () {
-                                            setState(() {
-                                              selectedEmployeeId = 0;
-                                            });
-                                          },
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                      ],
                     ),
                     Container(
                       margin: const EdgeInsets.only(bottom: 24),
@@ -492,7 +351,7 @@ class _AttendanceFormUpdateState extends State<AttendanceFormUpdate> {
                             color: isDark ? Colors.grey[700] : Colors.grey[200],
                           ),
                           Padding(
-                            padding: const EdgeInsets.all(24),
+                            padding: const EdgeInsets.fromLTRB(24, 24, 24, 19),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
@@ -580,7 +439,7 @@ class _AttendanceFormUpdateState extends State<AttendanceFormUpdate> {
                             color: isDark ? Colors.grey[700] : Colors.grey[200],
                           ),
                           Padding(
-                            padding: const EdgeInsets.all(24),
+                            padding: const EdgeInsets.fromLTRB(24, 20, 24, 22),
                             child: Column(
                               children: [
                                 Row(
@@ -642,72 +501,41 @@ class _AttendanceFormUpdateState extends State<AttendanceFormUpdate> {
                         ],
                       ),
                     ),
+
                     /// Other sections like TimeLog and Work Summary omitted for brevity
 
                     /// Save Button
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: (!isDirty || isSaving || selectedEmployeeId == 0)
-                            ? null
-                            : () async {
-                                setState(() => isSaving = true);
-                                context.read<AttendanceFormBloc>().add(
-                                  SaveAttendance(
-                                    employeeId: selectedEmployeeId,
-                                    employeeName: selectedEmployeeName,
-                                    checkIn: checkInController.text,
-                                    checkOut: checkOutController.text,
-                                  ),
-                                );
-                                await Future.delayed(
-                                  const Duration(milliseconds: 600),
-                                );
+                    MoboSubmitButton(
+                      label: 'Save Changes',
+                      loadingLabel: 'Updating Attendance',
+                      isLoading: isSaving,
+                      onPressed:
+                          (!isDirty || isSaving || selectedEmployeeId == 0)
+                          ? null
+                          : () async {
+                              setState(() => isSaving = true);
+                              context.read<AttendanceFormBloc>().add(
+                                SaveAttendance(
+                                  employeeId: selectedEmployeeId,
+                                  employeeName: selectedEmployeeName,
+                                  checkIn: checkInController.text,
+                                  checkOut: checkOutController.text,
+                                ),
+                              );
+                              await Future.delayed(
+                                const Duration(milliseconds: 600),
+                              );
 
-                                if (mounted) {
-                                  setState(() => isSaving = false);
-                                  Navigator.pop(context);
-                                }
-                              },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: isDark
-                              ? Colors.white
-                              : AppStyle.primaryColor,
-                          foregroundColor: isDark
-                              ? Colors.black
-                              :Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-                          elevation: 0,
-                          shadowColor: Colors.transparent,
-                          disabledBackgroundColor: isDark
-                              ? Colors.grey[700]!
-                              : Colors.grey[400]!,
-                        ),
-                        child: tr(
-                          "Save Changes",
-                          style: TextStyle(
-                            color: isDark ? Colors.black : Colors.white,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ),
+                              if (mounted) {
+                                setState(() => isSaving = false);
+                                Navigator.pop(context);
+                              }
+                            },
                     ),
                   ],
                 ),
               ),
             ),
-            /// Loading Indicator
-            if (isSaving)
-              Center(
-                child: LoadingAnimationWidget.fourRotatingDots(
-                  color: isDark ? Colors.white : AppStyle.primaryColor,
-                  size: 60,
-                ),
-              ),
           ],
         ),
       ),

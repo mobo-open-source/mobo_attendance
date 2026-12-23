@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 /// Helps maintain consistency across the app UI and avoids
 /// hardcoding colors in multiple widgets.
 class AppStyle {
-
   /// Primary brand color used for:
   /// • Buttons
   /// • Highlights
   /// • Active states
   /// • Key UI elements
   static const primaryColor = Color(0xFFC03355);
+
+  /// Dark-mode page background (same as the Mobo Events app theme).
+  static const darkScaffold = Color(0xFF181A20);
 }

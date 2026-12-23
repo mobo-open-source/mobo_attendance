@@ -25,8 +25,14 @@ void main() {
   late MockAttendanceDashboardService mockService;
   late AttendanceDashboardBloc bloc;
 
+  setUpAll(() => registerFallbackValue(AttendanceMethod.gps));
+
   setUp(() {
     mockService = MockAttendanceDashboardService();
+    // Check-in/out verify the chosen method first; null means it passed.
+    when(
+      () => mockService.verifyMethod(any(), any()),
+    ).thenAnswer((_) async => null);
     bloc = TestAttendanceDashboardBloc(mockService);
   });
 
@@ -47,10 +53,16 @@ void main() {
           true,
         ),
         isA<AttendanceDashboardState>().having(
+          (s) => s.successMessage,
+          'successMessage',
+          'Check-in successful',
+        ),
+        isA<AttendanceDashboardState>().having(
           (s) => s.isCheckInLoading,
           'loading end',
           false,
         ),
+        // The dashboard refresh that follows a successful punch.
         isA<AttendanceDashboardState>(),
       ],
       verify: (_) {
@@ -150,10 +162,16 @@ void main() {
           true,
         ),
         isA<AttendanceDashboardState>().having(
+          (s) => s.successMessage,
+          'successMessage',
+          'Check-out successful',
+        ),
+        isA<AttendanceDashboardState>().having(
           (s) => s.isCheckInLoading,
           'loading end',
           false,
         ),
+        // The dashboard refresh that follows a successful punch.
         isA<AttendanceDashboardState>(),
       ],
       verify: (_) {

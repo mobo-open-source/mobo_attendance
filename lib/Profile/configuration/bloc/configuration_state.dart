@@ -50,5 +50,5 @@ class ConfigurationState extends Equatable {
   ///
   /// Includes all fields that should trigger rebuilds when changed.
   @override
-  List<Object?> get props => [isLoading, profiles, error,switchStatus];
+  List<Object?> get props => [isLoading, profiles, error, switchStatus];
 }

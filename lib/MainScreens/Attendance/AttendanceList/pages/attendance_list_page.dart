@@ -1,8 +1,8 @@
+import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_outlined_style.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hugeicons/hugeicons.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:lottie/lottie.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
@@ -13,6 +13,9 @@ import '../../../../CommonWidgets/core/company/providers/company_provider.dart';
 import '../../../../CommonWidgets/core/language/translate_widget.dart';
 import '../../../../CommonWidgets/core/providers/language_provider.dart';
 import '../../../../CommonWidgets/globals.dart';
+import '../../../../CommonWidgets/shared/widgets/custom_search_textfield.dart';
+import '../../../../CommonWidgets/shared/widgets/mobo_confirm_dialog.dart';
+import '../../../../CommonWidgets/shared/widgets/mobo_filter_sheet.dart';
 import '../../../../CommonWidgets/shared/widgets/snackbar.dart';
 import '../../../../Rating/review_service.dart';
 import '../../../AppBars/infrastructure/profile_refresh_bus.dart';
@@ -160,7 +163,7 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
 
     final current = bloc.state;
     if (current is AttendanceLoaded) {
-      if (current.catchError) {
+      if (current.catchError || current.permissionError) {
         // Likely auth/company data issue → try to recover
         await context.read<CompanyProvider>().initialize();
         ProfileRefreshBus.notifyProfileRefresh();
@@ -187,7 +190,7 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
     final locale = translationService.currentCode;
 
     return Scaffold(
-      backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+      backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
       body: BlocConsumer<AttendanceListBloc, AttendanceListState>(
         listener: (context, state) {
           if (state is AttendanceLoaded && state.errorMessage != null) {
@@ -207,7 +210,7 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
           return Stack(
             children: [
               RefreshIndicator(
-                color: isDark ? Colors.white : AppStyle.primaryColor,
+                color: AppStyle.primaryColor,
                 onRefresh: _refreshAttendance,
                 child: Column(
                   children: [
@@ -219,113 +222,41 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
                         right: 16.0,
                         bottom: 16.0,
                       ),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          boxShadow: [
-                            BoxShadow(
-                              color: Color(0xFF000000).withOpacity(0.05),
-                              offset: Offset(0, 6),
-                              blurRadius: 16,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                        child: Consumer<LanguageProvider>(
-                          builder: (_, ts, __) {
-                            return TextField(
-                              controller: _searchController,
-                              style: TextStyle(
-                                color: isDark
-                                    ? Colors.white
-                                    : Color(0xff1E1E1E),
-                                fontWeight: FontWeight.w400,
-                                fontStyle: FontStyle.normal,
-                                fontSize: 15,
-                                height: 1.0,
-                                letterSpacing: 0.0,
-                              ),
-                              decoration: InputDecoration(
-                                contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                isDense: true,
-                                alignLabelWithHint: true,
-                                hintText:
-                                    ts.getCached(
-                                      'Search by employee, date or mail',
-                                    ) ??
-                                    'Search by employee, date or mail',
-                                hintStyle: TextStyle(
-                                  color: isDark
-                                      ? Colors.white
-                                      : Color(0xff1E1E1E),
-                                  fontWeight: FontWeight.w400,
-                                  fontStyle: FontStyle.normal,
-                                  fontSize: 15,
-                                  height: 1.0,
-                                  letterSpacing: 0.0,
-                                ),
-                                prefixIcon: IconButton(
-                                  icon: Icon(
-                                    HugeIcons.strokeRoundedFilterHorizontal,
-                                    color: isDark
-                                        ? Colors.grey[400]
-                                        : Colors.grey[600],
-                                    size: 18,
+                      child: Consumer<LanguageProvider>(
+                        builder: (_, ts, __) {
+                          return CustomSearchTextField(
+                            controller: _searchController,
+                            hintText:
+                                ts.getCached(
+                                  'Search by employee, date or mail',
+                                ) ??
+                                'Search by employee, date or mail',
+                            filterTooltip:
+                                ts.getCached('Filter & Group By') ??
+                                'Filter & Group By',
+                            onFilterTap: () => _openFilterGroupBySheet(context),
+                            onChanged: (value) {
+                              final currentState = context
+                                  .read<AttendanceListBloc>()
+                                  .state;
+                              if (currentState is AttendanceLoaded) {
+                                context.read<AttendanceListBloc>().add(
+                                  SearchAttendance(
+                                    searchText: value.trim(),
+                                    selectedFilters:
+                                        currentState.selectedFilters,
+                                    selectedGroupBy:
+                                        currentState.selectedGroupBy,
+                                    selectedCheckInUnit:
+                                        currentState.selectedCheckInUnit,
+                                    selectedCheckOutUnit:
+                                        currentState.selectedCheckOutUnit,
                                   ),
-                                  tooltip:
-                                      ts.getCached('Filter & Group By') ??
-                                      'Filter & Group By',
-                                  splashRadius: 20,
-                                  padding: EdgeInsets.zero,
-                                  constraints: BoxConstraints(
-                                    minWidth: 32,
-                                    minHeight: 32,
-                                  ),
-                                  onPressed: () =>
-                                      _openFilterGroupBySheet(context),
-                                ),
-                                filled: true,
-                                fillColor: isDark
-                                    ? Colors.grey[850]
-                                    : Colors.white,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide.none,
-                                ),
-                                focusedBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(
-                                    color: isDark
-                                        ? Colors.white
-                                        : AppStyle.primaryColor,
-                                  ),
-                                ),
-                              ),
-                              onChanged: (value) {
-                                final currentState = context
-                                    .read<AttendanceListBloc>()
-                                    .state;
-                                if (currentState is AttendanceLoaded) {
-                                  context.read<AttendanceListBloc>().add(
-                                    SearchAttendance(
-                                      searchText: value.trim(),
-                                      selectedFilters:
-                                          currentState.selectedFilters,
-                                      selectedGroupBy:
-                                          currentState.selectedGroupBy,
-                                      selectedCheckInUnit:
-                                          currentState.selectedCheckInUnit,
-                                      selectedCheckOutUnit:
-                                          currentState.selectedCheckOutUnit,
-                                    ),
-                                  );
-                                }
-                              },
-                            );
-                          },
-                        ),
+                                );
+                              }
+                            },
+                          );
+                        },
                       ),
                     ),
 
@@ -334,14 +265,10 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
                         scrollDirection: Axis.horizontal,
                         child: ConstrainedBox(
                           constraints: BoxConstraints(
-                            minWidth:
-                                MediaQuery.of(context).size.width -
-                                32,
+                            minWidth: MediaQuery.of(context).size.width - 32,
                           ),
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 8.0,
-                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 8.0),
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
@@ -379,8 +306,8 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
                                             (key) =>
                                                 groupTechnicalNames[key] ==
                                                 state.selectedGroupBy,
-                                            orElse: () => state
-                                                .selectedGroupBy!,
+                                            orElse: () =>
+                                                state.selectedGroupBy!,
                                           );
                                     }
 
@@ -390,15 +317,15 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
                                         if (hasFilters)
                                           Container(
                                             padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 4,
+                                              horizontal: 10,
+                                              vertical: 3,
                                             ),
                                             decoration: BoxDecoration(
                                               color: isDark
-                                                  ? Colors.white70
+                                                  ? Colors.white
                                                   : Colors.black,
                                               borderRadius:
-                                                  BorderRadius.circular(12),
+                                                  BorderRadius.circular(15),
                                             ),
                                             child: Row(
                                               mainAxisSize: MainAxisSize.min,
@@ -410,22 +337,20 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
                                                     locale,
                                                   ),
                                                   style: TextStyle(
-                                                    fontSize: 12,
+                                                    fontSize: 14,
                                                     color: isDark
                                                         ? Colors.black
                                                         : Colors.white,
-                                                    fontWeight: FontWeight.w500,
                                                   ),
                                                 ),
                                                 const SizedBox(width: 4),
                                                 tr(
                                                   "Active",
                                                   style: TextStyle(
-                                                    fontSize: 12,
+                                                    fontSize: 14,
                                                     color: isDark
                                                         ? Colors.black
                                                         : Colors.white,
-                                                    fontWeight: FontWeight.w500,
                                                   ),
                                                 ),
                                               ],
@@ -611,14 +536,6 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
                   ],
                 ),
               ),
-              // Loading overlay during paging
-              if (state is AttendanceLoaded && state.isPaging)
-                Center(
-                  child: LoadingAnimationWidget.staggeredDotsWave(
-                    color: AppStyle.primaryColor,
-                    size: 50,
-                  ),
-                ),
             ],
           );
         },
@@ -628,9 +545,7 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
             builder: (context, state) {
               if (state is AttendanceLoaded && state.accessForAction) {
                 return FloatingActionButton(
-                  backgroundColor: isDark
-                      ? Colors.white
-                      : AppStyle.primaryColor,
+                  backgroundColor: AppStyle.primaryColor,
                   onPressed: () {
                     Navigator.push(
                       context,
@@ -645,7 +560,7 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
                   },
                   child: Icon(
                     HugeIcons.strokeRoundedAdd01,
-                    color: isDark ? Colors.black : Colors.white,
+                    color: Colors.white,
                   ),
                 );
               }
@@ -657,17 +572,50 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
 
   /// Builds main content area — handles loading / error / empty / data states
   Widget _buildBody(AttendanceListState state, bool isDark) {
-    if (state is AttendanceInitial || state is AttendanceLoading) {
+    if (state is AttendanceInitial ||
+        state is AttendanceLoading ||
+        (state is AttendanceLoaded && state.isPaging)) {
       return _buildShimmerList(isDark);
     }
 
     if (state is AttendanceLoaded) {
+      if (state.permissionError) {
+        return _buildCenteredLottie(
+          lottie: 'assets/Error_404.json',
+          title: 'Access Restricted',
+          subtitle:
+              'Your account does not have employee access permissions yet. Please contact your administrator to assign the required user role.',
+          isDark: isDark,
+          button: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppStyle.primaryColor,
+              side: BorderSide(color: AppStyle.primaryColor.withOpacity(0.5)),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            onPressed: () async {
+              await context.read<CompanyProvider>().initialize();
+              ProfileRefreshBus.notifyProfileRefresh();
+              CompanyRefreshBus.notify();
+            },
+            child: tr(
+              'Retry',
+              style: TextStyle(
+                color: AppStyle.primaryColor,
+                fontWeight: FontWeight.w400,
+              ),
+            ),
+          ),
+        );
+      }
       if (!state.catchError) {
-        if(!state.connectionError) {
+        if (!state.connectionError) {
           if (state.attendance.isEmpty) {
             final hasFilters =
                 state.selectedFilters.isNotEmpty ||
-                    (state.selectedGroupBy?.isNotEmpty ?? false);
+                (state.selectedGroupBy?.isNotEmpty ?? false);
             return _buildCenteredLottie(
               lottie: 'assets/empty_ghost.json',
               title: 'No attendances found',
@@ -675,52 +623,33 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
               isDark: isDark,
               button: hasFilters
                   ? OutlinedButton(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: isDark
-                      ? Colors.white
-                      : AppStyle.primaryColor,
-                  side: BorderSide(
-                    color: isDark
-                        ? Colors.grey[600]!
-                        : AppStyle.primaryColor.withOpacity(0.3),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                onPressed: () {
-                  context.read<AttendanceListBloc>().add(ClearFilters());
-                },
-                child: tr(
-                  'Clear All Filters',
-                  style: TextStyle(
-                    color: isDark ? Colors.white : AppStyle.primaryColor,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
-              )
+                      style: MoboOutlinedStyle.button,
+                      onPressed: () {
+                        context.read<AttendanceListBloc>().add(ClearFilters());
+                      },
+                      child: tr(
+                        'Clear All Filters',
+                        style: MoboOutlinedStyle.label,
+                      ),
+                    )
                   : null,
             );
           }
-        }else{
+        } else {
           return _buildCenteredLottie(
             lottie: 'assets/Error_404.json',
             title: 'Connection Refused',
-            subtitle: 'Pull to refresh or tap retry after connecting your server',
+            subtitle:
+                'Pull to refresh or tap retry after connecting your server',
             isDark: isDark,
             button: OutlinedButton(
               style: OutlinedButton.styleFrom(
-                foregroundColor: isDark ? Colors.white : AppStyle.primaryColor,
-                side: BorderSide(
-                  color: isDark
-                      ? Colors.grey[600]!
-                      : AppStyle.primaryColor.withOpacity(0.3),
+                foregroundColor: AppStyle.primaryColor,
+                side: BorderSide(color: AppStyle.primaryColor.withOpacity(0.5)),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
                 ),
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -733,7 +662,7 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
               child: tr(
                 'Retry',
                 style: TextStyle(
-                  color: isDark ? Colors.white : AppStyle.primaryColor,
+                  color: AppStyle.primaryColor,
                   fontWeight: FontWeight.w400,
                 ),
               ),
@@ -748,12 +677,8 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
           isDark: isDark,
           button: OutlinedButton(
             style: OutlinedButton.styleFrom(
-              foregroundColor: isDark ? Colors.white : AppStyle.primaryColor,
-              side: BorderSide(
-                color: isDark
-                    ? Colors.grey[600]!
-                    : AppStyle.primaryColor.withOpacity(0.3),
-              ),
+              foregroundColor: AppStyle.primaryColor,
+              side: BorderSide(color: AppStyle.primaryColor.withOpacity(0.5)),
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
@@ -767,7 +692,7 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
             child: tr(
               'Retry',
               style: TextStyle(
-                color: isDark ? Colors.white : AppStyle.primaryColor,
+                color: AppStyle.primaryColor,
                 fontWeight: FontWeight.w400,
               ),
             ),
@@ -810,12 +735,8 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
       isDark: isDark,
       button: OutlinedButton(
         style: OutlinedButton.styleFrom(
-          foregroundColor: isDark ? Colors.white : AppStyle.primaryColor,
-          side: BorderSide(
-            color: isDark
-                ? Colors.grey[600]!
-                : AppStyle.primaryColor.withOpacity(0.3),
-          ),
+          foregroundColor: AppStyle.primaryColor,
+          side: BorderSide(color: AppStyle.primaryColor.withOpacity(0.5)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
@@ -827,7 +748,7 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
         child: tr(
           'Retry',
           style: TextStyle(
-            color: isDark ? Colors.white : AppStyle.primaryColor,
+            color: AppStyle.primaryColor,
             fontWeight: FontWeight.w400,
           ),
         ),
@@ -860,16 +781,24 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : const Color(0xFF1A1A1A),
+                      color: lottie.contains('Error')
+                          ? AppStyle.primaryColor
+                          : (isDark ? Colors.white : const Color(0xFF1A1A1A)),
                     ),
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 6),
-                    tr(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: isDark ? Colors.white60 : Colors.black54,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: tr(
+                        subtitle,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: lottie.contains('Error')
+                              ? AppStyle.primaryColor.withOpacity(0.8)
+                              : (isDark ? Colors.white60 : Colors.black54),
+                        ),
                       ),
                     ),
                   ],
@@ -998,10 +927,12 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
             ),
           ),
           if (expanded)
-            ...items.map((data) => Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: _buildAttendanceCard(state, data, isDark),
-            )),
+            ...items.map(
+              (data) => Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: _buildAttendanceCard(state, data, isDark),
+              ),
+            ),
         ],
       ),
     );
@@ -1213,9 +1144,7 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w600,
-                            color: isDark
-                                ? Colors.white
-                                : AppStyle.primaryColor,
+                            color: AppStyle.primaryColor,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -1275,38 +1204,36 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
                           listen: false,
                         );
 
-                        return PopupMenuButton<String>(
-                          offset: const Offset(0, 40),
-                          color: isDark ? Colors.grey[900] : Colors.grey[50],
-                          icon: const Icon(Icons.more_vert, size: 20),
-                          onSelected: (value) {
-                            if (value == 'delete') {
-                              bloc.add(DeleteAttendance(data['id']));
-                            }
-                          },
-                          itemBuilder: (BuildContext context) => [
-                            PopupMenuItem<String>(
-                              value: 'delete',
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    HugeIcons.strokeRoundedDelete02,
-                                    color: Colors.red,
-                                    size: 20,
-                                  ),
-                                  SizedBox(width: 12),
-                                  tr(
-                                    'Delete Attendance',
-                                    style: TextStyle(
-                                      color: Colors.red[400]!,
-                                      fontWeight: FontWeight.w500,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                        // Height of the name's line, so the icon sits level with
+                        // it instead of centred in a 48px touch target.
+                        return SizedBox(
+                          width: 48,
+                          height: 18,
+                          child: IconButton(
+                            tooltip: 'Delete',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            style: IconButton.styleFrom(
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                          ],
+                            icon: const HugeIcon(
+                              icon: HugeIcons.strokeRoundedDelete02,
+                              size: 20,
+                              color: Color(0xFFEF4444),
+                            ),
+                            onPressed: () async {
+                              final confirmed = await showMoboConfirmDialog(
+                                menuContext,
+                                title: 'Delete Attendance?',
+                                itemName: name.toString(),
+                                message:
+                                    'This will permanently delete this attendance record and cannot be undone.',
+                              );
+                              if (confirmed == true) {
+                                bloc.add(DeleteAttendance(data['id']));
+                              }
+                            },
+                          ),
                         );
                       },
                     ),
@@ -1346,15 +1273,13 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return CircleAvatar(
       radius: 28,
-      backgroundColor: isDark
-          ? Colors.white.withOpacity(0.2)
-          : AppStyle.primaryColor.withOpacity(0.2),
+      backgroundColor: AppStyle.primaryColor.withOpacity(0.2),
       child: Text(
         initial,
         style: TextStyle(
           fontSize: 24,
           fontWeight: FontWeight.bold,
-          color: isDark ? Colors.white : AppStyle.primaryColor,
+          color: AppStyle.primaryColor,
         ),
       ),
     );
@@ -1362,422 +1287,59 @@ class _AttendanceListPageState extends State<AttendanceListPage> {
 
   /// Opens bottom sheet with Filter and Group By tabs
   void _openFilterGroupBySheet(BuildContext context) {
-    final translationService = context.read<LanguageProvider>();
-
     final bloc = context.read<AttendanceListBloc>();
     final current = bloc.state is AttendanceLoaded
         ? bloc.state as AttendanceLoaded
         : null;
 
-    List<String> selectedFilters = List<String>.from(
-      current?.selectedFilters ?? const [],
-    );
-    String? selectedGroupBy = current?.selectedGroupBy;
-    String? checkInUnit = current?.selectedCheckInUnit;
-    String? checkOutUnit = current?.selectedCheckOutUnit;
+    final selectedGroupBy = current?.selectedGroupBy;
+    final checkInUnit = current?.selectedCheckInUnit;
+    final checkOutUnit = current?.selectedCheckOutUnit;
+    final String? initialSub = selectedGroupBy == 'check_in'
+        ? checkInUnit
+        : selectedGroupBy == 'check_out'
+        ? checkOutUnit
+        : null;
 
-    showModalBottomSheet(
+    final unitOptions = dateUnits.entries
+        .map((e) => MoboFilterOption(id: e.value, label: e.key))
+        .toList();
+
+    showMoboFilterSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      isDismissible: true,
-      enableDrag: true,
-      builder: (_) => DefaultTabController(
-        length: 2,
-        child: StatefulBuilder(
-          builder: (context, setDialogState) {
-            final isDark = Theme.of(context).brightness == Brightness.dark;
-            bool applying = false;
-
-            return Container(
-              height: MediaQuery.of(context).size.height * 0.8,
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF232323) : Colors.white,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(16),
-                ),
-              ),
-              child: Stack(
-                children: [
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 16,
-                        ),
-                        child: Row(
-                          children: [
-                            tr(
-                              'Filter & Group By',
-                              style: TextStyle(
-                                color: isDark ? Colors.white : Colors.black87,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const Spacer(),
-                            IconButton(
-                              onPressed: () => Navigator.pop(context),
-                              icon: Icon(
-                                Icons.close,
-                                color: isDark ? Colors.white : Colors.black54,
-                              ),
-                              splashRadius: 20,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 16),
-                        decoration: BoxDecoration(
-                          color: isDark ? Colors.grey[800] : Colors.grey[100],
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: TabBar(
-                          indicator: BoxDecoration(
-                            color: isDark
-                                ? Color(0xFF2A2A2A)
-                                : AppStyle.primaryColor,
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: [
-                              BoxShadow(
-                                color: isDark
-                                    ? Color(0xFF2A2A2A).withOpacity(0.3)
-                                    : AppStyle.primaryColor.withOpacity(0.3),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                          indicatorPadding: const EdgeInsets.all(4),
-                          indicatorSize: TabBarIndicatorSize.tab,
-                          dividerColor: Colors.transparent,
-                          labelColor: Colors.white,
-                          unselectedLabelColor: isDark
-                              ? Colors.grey[400]
-                              : Colors.grey[600],
-                          labelStyle: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                          unselectedLabelStyle: TextStyle(
-                            fontWeight: FontWeight.w500,
-                            fontSize: 14,
-                          ),
-                          tabs: [
-                            Tab(
-                              height: 48,
-                              text: translationService.getCached('Filter'),
-                            ),
-                            Tab(
-                              height: 48,
-                              text: translationService.getCached('Group By'),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Expanded(
-                        child: TabBarView(
-                          children: [
-                            SingleChildScrollView(
-                              padding: const EdgeInsets.all(20),
-                              child: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: filterTechnicalNames.keys.map((
-                                  label,
-                                ) {
-                                  final tech = filterTechnicalNames[label]!;
-                                  final selected = selectedFilters.contains(
-                                    tech,
-                                  );
-                                  return FilterChip(
-                                    label: tr(
-                                      label,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: selected
-                                            ? Colors.white
-                                            : (isDark
-                                                  ? Colors.white70
-                                                  : Colors.black87),
-                                      ),
-                                    ),
-                                    selected: selected,
-                                    onSelected: (v) {
-                                      setDialogState(() {
-                                        if (v) {
-                                          if (!selectedFilters.contains(tech)) {
-                                            selectedFilters.add(tech);
-                                          }
-                                        } else {
-                                          selectedFilters.remove(tech);
-                                        }
-                                      });
-                                    },
-                                    selectedColor: isDark
-                                        ? Color(0xFF131313)
-                                        : AppStyle.primaryColor,
-                                    backgroundColor: isDark
-                                        ? const Color(0xFF2A2A2A)
-                                        : Colors.white,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    checkmarkColor: Colors.white,
-                                  );
-                                }).toList(),
-                              ),
-                            ),
-
-                            ListView(
-                              padding: const EdgeInsets.all(20),
-                              children: groupTechnicalNames.keys.map((label) {
-                                final tech = groupTechnicalNames[label]!;
-                                final isSelected = selectedGroupBy == tech;
-
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    GestureDetector(
-                                      onTap: () {
-                                        setDialogState(() {
-                                          selectedGroupBy = tech;
-                                          checkInUnit = tech == "check_in"
-                                              ? "day"
-                                              : checkInUnit;
-                                          checkOutUnit = tech == "check_out"
-                                              ? "day"
-                                              : checkOutUnit;
-                                        });
-                                      },
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 12,
-                                        ),
-                                        margin: const EdgeInsets.only(
-                                          bottom: 6,
-                                          left: 12,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Icon(
-                                              isSelected
-                                                  ? Icons.radio_button_checked
-                                                  : Icons
-                                                        .radio_button_unchecked,
-                                              color: isSelected
-                                                  ? (isDark
-                                                        ? Colors.white
-                                                        : AppStyle.primaryColor)
-                                                  : Colors.grey,
-                                              size: 22,
-                                            ),
-                                            const SizedBox(width: 12),
-                                            tr(
-                                              label,
-                                              style: TextStyle(
-                                                color: isDark
-                                                    ? Colors.white70
-                                                    : Colors.black87,
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    if (isSelected &&
-                                        (tech == "check_in" ||
-                                            tech == "check_out"))
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          left: 40,
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: dateUnits.keys.map((
-                                            unitLabel,
-                                          ) {
-                                            final unitTech =
-                                                dateUnits[unitLabel]!;
-                                            final currentUnit =
-                                                tech == "check_in"
-                                                ? checkInUnit
-                                                : checkOutUnit;
-                                            final selected =
-                                                currentUnit == unitTech;
-                                            return InkWell(
-                                              onTap: () {
-                                                setDialogState(() {
-                                                  if (tech == "check_in") {
-                                                    checkInUnit = unitTech;
-                                                  } else {
-                                                    checkOutUnit = unitTech;
-                                                  }
-                                                });
-                                              },
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      vertical: 6,
-                                                      horizontal: 8,
-                                                    ),
-                                                child: Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    Icon(
-                                                      selected
-                                                          ? Icons
-                                                                .radio_button_checked
-                                                          : Icons
-                                                                .radio_button_unchecked,
-                                                      color: selected
-                                                          ? (isDark
-                                                                ? Colors.white
-                                                                : AppStyle
-                                                                      .primaryColor)
-                                                          : Colors.grey,
-                                                      size: 20,
-                                                    ),
-                                                    const SizedBox(width: 6),
-                                                    tr(
-                                                      unitLabel,
-                                                      style: TextStyle(
-                                                        color: isDark
-                                                            ? Colors.white70
-                                                            : Colors.black87,
-                                                        fontSize: 14,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            );
-                                          }).toList(),
-                                        ),
-                                      ),
-                                  ],
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: isDark ? Colors.grey[850] : Colors.grey[50],
-                          border: Border(
-                            top: BorderSide(
-                              color: isDark
-                                  ? Colors.grey[700]!
-                                  : Colors.grey[200]!,
-                            ),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () {
-                                  setDialogState(() {
-                                    selectedFilters.clear();
-                                    selectedGroupBy = null;
-                                    checkInUnit = null;
-                                    checkOutUnit = null;
-                                  });
-                                  bloc.add(ClearFilters());
-                                  Navigator.pop(context);
-                                },
-
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: isDark
-                                      ? Colors.white
-                                      : Colors.black87,
-                                  side: BorderSide(
-                                    color: isDark
-                                        ? Colors.grey[600]!
-                                        : Colors.grey[300]!,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
-                                child: tr(
-                                  'Clear All',
-                                  style: TextStyle(
-                                    color: isDark ? Colors.white : Colors.black,
-                                    fontWeight: FontWeight.normal,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              flex: 2,
-                              child: ElevatedButton(
-                                onPressed: () {
-                                  setDialogState(() => applying = true);
-                                  bloc.add(
-                                    ApplyFilters(
-                                      selectedFilters: selectedFilters,
-                                      selectedGroupBy: selectedGroupBy,
-                                      selectedCheckInUnit: checkInUnit,
-                                      selectedCheckOutUnit: checkOutUnit,
-                                      searchText: _searchController.text.trim(),
-                                    ),
-                                  );
-                                  Navigator.pop(context);
-                                },
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: isDark
-                                      ? Colors.white
-                                      : AppStyle.primaryColor,
-                                  foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
-                                child: tr(
-                                  'Apply',
-                                  style: TextStyle(
-                                    color: isDark ? Colors.black : Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (applying)
-                    Container(
-                      color: Colors.black38,
-                      child: const Center(child: CircularProgressIndicator()),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
+      filters: filterTechnicalNames.entries
+          .map((e) => MoboFilterOption(id: e.value, label: e.key))
+          .toList(),
+      groupBys: groupTechnicalNames.entries.map((e) {
+        final isDate = e.value == 'check_in' || e.value == 'check_out';
+        return MoboGroupOption(
+          id: e.value,
+          label: e.key,
+          subOptions: isDate ? unitOptions : const [],
+          defaultSubOption: isDate ? 'day' : null,
+        );
+      }).toList(),
+      selectedFilterIds: List<String>.from(
+        current?.selectedFilters ?? const [],
       ),
+      groupBy: selectedGroupBy,
+      subOption: initialSub,
+      onApply: (r) {
+        bloc.add(
+          ApplyFilters(
+            selectedFilters: r.filterIds,
+            selectedGroupBy: r.groupBy,
+            selectedCheckInUnit: r.groupBy == 'check_in'
+                ? r.subOption
+                : checkInUnit,
+            selectedCheckOutUnit: r.groupBy == 'check_out'
+                ? r.subOption
+                : checkOutUnit,
+            searchText: _searchController.text.trim(),
+          ),
+        );
+      },
+      onClearAll: () => bloc.add(ClearFilters()),
     );
   }
 }

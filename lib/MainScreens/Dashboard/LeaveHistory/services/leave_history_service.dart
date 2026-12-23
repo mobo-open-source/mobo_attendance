@@ -144,7 +144,7 @@ class LeaveHistoryService {
 
       // Version-aware fields
       List<String> fields;
-      if (majorVersion >= 18){
+      if (majorVersion >= 18) {
         fields = [
           'id',
           'name',
@@ -171,9 +171,7 @@ class LeaveHistoryService {
         'model': 'hr.leave',
         'method': 'search_read',
         'args': [domain],
-        'kwargs': {
-          'fields': fields,
-        },
+        'kwargs': {'fields': fields},
       });
       if (records != null) {
         return List<Map<String, dynamic>>.from(records);

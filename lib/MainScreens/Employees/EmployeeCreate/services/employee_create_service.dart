@@ -19,15 +19,45 @@ class EmployeeCreateService {
     if (session == null) throw Exception("No active session");
   }
 
-  /// Loads all active Odoo users (`res.users`) for the "Related User" dropdown.
+  /// Loads active Odoo users (`res.users`) for the "Related User" dropdown,
+  /// leaving out users already linked to an employee in the current company
+  /// (Odoo rejects linking one user to several employees).
   ///
   /// Returns list of `{id, name}` maps or empty list on error.
   Future<List<Map<String, dynamic>>> loadUsers() async {
     try {
+      var domain = [];
+      try {
+        final linked = await CompanySessionManager.callKwWithCompany({
+          'model': 'hr.employee',
+          'method': 'search_read',
+          'args': [
+            [
+              ['user_id', '!=', false],
+            ],
+          ],
+          'kwargs': {
+            'fields': ['user_id'],
+          },
+        });
+        final linkedIds = <int>[
+          for (final e in (linked as List? ?? const []))
+            if (e['user_id'] is List && (e['user_id'] as List).isNotEmpty)
+              (e['user_id'] as List).first as int,
+        ];
+        if (linkedIds.isNotEmpty) {
+          domain = [
+            ['id', 'not in', linkedIds],
+          ];
+        }
+      } catch (_) {
+        // Fall back to the full list; the server still validates on save.
+      }
+
       final users = await CompanySessionManager.callKwWithCompany({
         'model': 'res.users',
         'method': 'search_read',
-        'args': [[]],
+        'args': [domain],
         'kwargs': {
           'fields': ['id', 'name'],
         },
@@ -542,6 +572,35 @@ class EmployeeCreateService {
     } catch (e) {
       return false;
     }
+  }
+
+  /// Resolves the Odoo 20+ `hr.employee.type` id for a legacy selection key
+  /// (employee, student, trainee, contractor, freelance). Returns null if none.
+  Future<int?> findEmployeeTypeId(String key) async {
+    const names = {
+      'employee': 'Employee',
+      'student': 'Student',
+      'trainee': 'Intern',
+      'contractor': 'Interim',
+      'freelance': 'Occasional',
+    };
+    try {
+      final res = await CompanySessionManager.callKwWithCompany({
+        'model': 'hr.employee.type',
+        'method': 'search_read',
+        'args': [
+          [
+            ['name', 'ilike', names[key] ?? 'Employee'],
+          ],
+        ],
+        'kwargs': {
+          'fields': ['id'],
+          'limit': 1,
+        },
+      });
+      if (res is List && res.isNotEmpty) return res.first['id'] as int;
+    } catch (_) {}
+    return null;
   }
 
   /// Main method to create a new employee record (`hr.employee`).

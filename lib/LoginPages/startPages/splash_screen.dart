@@ -57,10 +57,17 @@ class _SplashScreenState extends State<SplashScreen> {
   /// Returns `true` if the user successfully authenticates, otherwise `false`.
   Future<bool> authenticateBiometrics(BuildContext context) async {
     try {
-      final canCheck = await _localAuth.canCheckBiometrics || await _localAuth.isDeviceSupported();
+      final canCheck =
+          await _localAuth.canCheckBiometrics ||
+          await _localAuth.isDeviceSupported();
       if (!canCheck) {
-        CustomSnackbar.showError(context, 'Biometric not available');
-        return false;
+        // The phone no longer has any screen lock / biometric to check
+        // against (the user removed it), so the app lock can never succeed.
+        // Turn it off and let the user in instead of leaving them stuck.
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('biometricEnabled', false);
+        if (mounted) setState(() => _biometricEnabled = false);
+        return true;
       }
 
       final biometrics = await _localAuth.getAvailableBiometrics();
@@ -72,13 +79,23 @@ class _SplashScreenState extends State<SplashScreen> {
 
       final ok = await _localAuth.authenticate(
         localizedReason: 'Authenticate with $type to log in',
-        options: const AuthenticationOptions(biometricOnly: true, stickyAuth: true),
+        options: const AuthenticationOptions(
+          biometricOnly: true,
+          stickyAuth: true,
+        ),
       );
 
-      if (!ok) CustomSnackbar.showError(context, 'Biometric failed, Please try again later');
+      if (!ok)
+        CustomSnackbar.showError(
+          context,
+          'Biometric failed, Please try again later',
+        );
       return ok;
     } catch (e) {
-      CustomSnackbar.showError(context, 'Something went wrong, Please try again later');
+      CustomSnackbar.showError(
+        context,
+        'Something went wrong, Please try again later',
+      );
       return false;
     }
   }
@@ -116,25 +133,25 @@ class _SplashScreenState extends State<SplashScreen> {
     return Scaffold(
       body: videoController.value.isInitialized
           ? SizedBox.expand(
-        child: FittedBox(
-          fit: BoxFit.cover,
-          child: SizedBox(
-            width: videoController.value.size.width,
-            height: videoController.value.size.height,
-            child: VideoPlayer(videoController),
-          ),
-        ),
-      )
+              child: FittedBox(
+                fit: BoxFit.cover,
+                child: SizedBox(
+                  width: videoController.value.size.width,
+                  height: videoController.value.size.height,
+                  child: VideoPlayer(videoController),
+                ),
+              ),
+            )
           : Center(
-        child: ClipOval(
-          child: Image.asset(
-            'assets/icon.png',
-            width: 200,
-            height: 200,
-            fit: BoxFit.cover,
-          ),
-        ),
-      ),
+              child: ClipOval(
+                child: Image.asset(
+                  'assets/icon.png',
+                  width: 200,
+                  height: 200,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
     );
   }
 }

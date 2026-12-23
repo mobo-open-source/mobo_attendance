@@ -72,6 +72,7 @@ class EmployeeListBloc extends Bloc<EmployeeListEvent, EmployeeListState> {
     on<ReloadEmployeeList>(_onReload);
     on<ToggleGroupExpanded>(_onToggleGroupExpanded);
     on<ArchiveEmployee>(_onArchiveEmployee);
+    on<UnarchiveEmployee>(_onUnarchiveEmployee);
     on<DeleteEmployee>(_onDeleteEmployee);
 
     // Listen to company refresh bus (reload list when company changes)
@@ -96,9 +97,36 @@ class EmployeeListBloc extends Bloc<EmployeeListEvent, EmployeeListState> {
 
       add(FetchEmployees(page: 0, searchQuery: ''));
     } on SocketException catch (_) {
-      emit(state.copyWith(isLoading: false, catchError: false, connectionError: true));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          catchError: false,
+          connectionError: true,
+        ),
+      );
     } catch (e) {
-      emit(state.copyWith(isLoading: false, catchError: true, connectionError: false));
+      // The account is missing the Odoo HR access rights (e.g. a newly
+      // created user not yet assigned to the "Officer"/"User" role), so
+      // reading employee data raises an AccessError. Surface this
+      // distinctly instead of the generic error state.
+      if (e.toString().contains('AccessError')) {
+        emit(
+          state.copyWith(
+            isLoading: false,
+            catchError: false,
+            connectionError: false,
+            permissionError: true,
+          ),
+        );
+        return;
+      }
+      emit(
+        state.copyWith(
+          isLoading: false,
+          catchError: true,
+          connectionError: false,
+        ),
+      );
     }
   }
 
@@ -118,6 +146,7 @@ class EmployeeListBloc extends Bloc<EmployeeListEvent, EmployeeListState> {
         errorMessage: null,
         catchError: false,
         connectionError: false,
+        permissionError: false,
       ),
     );
     final archived = state.selectedFilters.contains("archived");
@@ -193,6 +222,7 @@ class EmployeeListBloc extends Bloc<EmployeeListEvent, EmployeeListState> {
           accessForAction: access,
           catchError: false,
           connectionError: false,
+          permissionError: false,
         ),
       );
     } on SocketException catch (_) {
@@ -206,10 +236,32 @@ class EmployeeListBloc extends Bloc<EmployeeListEvent, EmployeeListState> {
           warningMessage: null,
           catchError: false,
           connectionError: true,
+          permissionError: false,
           errorMessage: null,
         ),
       );
     } catch (e) {
+      // The account is missing the Odoo HR access rights (e.g. a newly
+      // created user not yet assigned to the "Officer"/"User" role), so
+      // reading employee data raises an AccessError. Surface this
+      // distinctly instead of the generic error state.
+      if (e.toString().contains('AccessError')) {
+        emit(
+          state.copyWith(
+            employees: [],
+            groupedEmployees: [],
+            pageLoading: false,
+            filterLoading: false,
+            isLoading: false,
+            warningMessage: null,
+            catchError: false,
+            connectionError: false,
+            permissionError: true,
+            errorMessage: null,
+          ),
+        );
+        return;
+      }
       emit(
         state.copyWith(
           employees: [],
@@ -220,6 +272,7 @@ class EmployeeListBloc extends Bloc<EmployeeListEvent, EmployeeListState> {
           warningMessage: null,
           catchError: true,
           connectionError: false,
+          permissionError: false,
           errorMessage: null,
         ),
       );
@@ -310,11 +363,43 @@ class EmployeeListBloc extends Bloc<EmployeeListEvent, EmployeeListState> {
     }
   }
 
+  /// Restores selected archived employee (sets active = true)
+  Future<void> _onUnarchiveEmployee(
+    UnarchiveEmployee event,
+    Emitter<EmployeeListState> emit,
+  ) async {
+    final result = await employeeService.unarchiveEmployee(event.employeeId);
+    if (result == null) {
+      add(FetchEmployees(page: 0, searchQuery: state.searchQuery));
+      return;
+    }
+
+    if (result['warning'] == true) {
+      emit(
+        state.copyWith(
+          warningMessage: result['warningMessage'] ?? "Something went wrong",
+        ),
+      );
+    } else {
+      emit(
+        state.copyWith(
+          errorMessage: result['errorMessage'] ?? "Something went wrong",
+        ),
+      );
+    }
+  }
+
   /// Permanently deletes selected employee
+  /// Id of the employee whose last delete was refused because other records
+  /// (e.g. Time Off) still reference them; null otherwise. The UI uses this to
+  /// offer archiving instead.
+  int? blockedDeleteEmployeeId;
+
   Future<void> _onDeleteEmployee(
     DeleteEmployee event,
     Emitter<EmployeeListState> emit,
   ) async {
+    blockedDeleteEmployeeId = null;
     final result = await employeeService.deleteEmployee(event.employeeId);
     if (result == null) {
       // Success → refresh list
@@ -322,7 +407,22 @@ class EmployeeListBloc extends Bloc<EmployeeListEvent, EmployeeListState> {
       return;
     }
     if (result['warning'] == true) {
-      final message = result['warningMessage'] ?? "Something went wrong";
+      var message = (result['warningMessage'] ?? "Something went wrong")
+          .toString();
+
+      // Odoo refuses to unlink a record that other models still reference
+      // (e.g. an employee with Time Off). Replace its technical text with a
+      // clear explanation and the way forward.
+      if (message.contains('Another model is using the record')) {
+        final related = RegExp(
+          r"troublemaker is:\s*'([^']+)'",
+        ).firstMatch(message)?.group(1);
+        message =
+            "This employee can't be deleted because they have linked "
+            "records${related != null ? ' ($related)' : ''}. "
+            "Please archive the employee instead.";
+        blockedDeleteEmployeeId = event.employeeId;
+      }
 
       emit(state.copyWith(warningMessage: message));
     } else {

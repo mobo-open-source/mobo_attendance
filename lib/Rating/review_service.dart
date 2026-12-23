@@ -50,13 +50,27 @@ class ReviewService {
   static const int _thresholdDays = 5;
 
   bool _wasRequestedThisRun = false;
+  bool _wasTrackedThisRun = false;
+
+  /// Reset internal state flags (useful for testing)
+  @visibleForTesting
+  void reset() {
+    _wasRequestedThisRun = false;
+    _wasTrackedThisRun = false;
+  }
 
   Future<void> trackAppOpen() async {
+    if (_wasTrackedThisRun) return;
+    _wasTrackedThisRun = true;
+
     final prefs = await SharedPreferences.getInstance();
 
     // 1. First Open Date
     if (!prefs.containsKey(_keyFirstOpenDate)) {
-      await prefs.setInt(_keyFirstOpenDate, DateTime.now().millisecondsSinceEpoch);
+      await prefs.setInt(
+        _keyFirstOpenDate,
+        DateTime.now().millisecondsSinceEpoch,
+      );
     }
 
     // 2. Increment Open Count
@@ -75,7 +89,10 @@ class ReviewService {
     await prefs.setInt(_keyEventCount, currentEvents);
   }
 
-  Future<void> _checkAndRequestReview(SharedPreferences prefs, [BuildContext? context]) async {
+  Future<void> _checkAndRequestReview(
+    SharedPreferences prefs, [
+    BuildContext? context,
+  ]) async {
     if (_wasRequestedThisRun) return;
 
     if (prefs.getBool(_keyNeverAskAgain) ?? false) {
@@ -85,48 +102,58 @@ class ReviewService {
     // Check if we are past the next allowed date
     int? nextAllowedEpoch = prefs.getInt(_keyNextAllowedDate);
     if (nextAllowedEpoch != null) {
-      final nextAllowedDate = DateTime.fromMillisecondsSinceEpoch(nextAllowedEpoch);
+      final nextAllowedDate = DateTime.fromMillisecondsSinceEpoch(
+        nextAllowedEpoch,
+      );
       if (DateTime.now().isBefore(nextAllowedDate)) {
         return;
       }
     }
 
-    if (await _inAppReview.isAvailable()) {
-      bool shouldRequest = false;
+    // Note: deliberately not gated on `_inAppReview.isAvailable()` here.
+    // That flag reflects whether the *native* OS review popup can be shown
+    // (Play-Store install, not rate-limited, etc.) and is false on debug/
+    // sideloaded/staging builds — it has nothing to do with whether our own
+    // Flutter dialog can be shown. `isAvailable()` is still checked, where
+    // it actually matters, inside [forceRequestReview] before requesting
+    // the native popup.
+    bool shouldRequest = false;
 
-      // Criteria 1: Nth usage (open)
-      int openCount = prefs.getInt(_keyOpenCount) ?? 0;
-      if (openCount >= _thresholdOpens) {
+    // Criteria 1: Nth usage (open)
+    int openCount = prefs.getInt(_keyOpenCount) ?? 0;
+    if (openCount >= _thresholdOpens) {
+      shouldRequest = true;
+    }
+
+    // Criteria 2: Nth significant event
+    int eventCount = prefs.getInt(_keyEventCount) ?? 0;
+    if (eventCount >= _thresholdEvents) {
+      shouldRequest = true;
+    }
+
+    // Criteria 3: N days usage
+    int? firstOpenEpoch = prefs.getInt(_keyFirstOpenDate);
+    if (firstOpenEpoch != null) {
+      final firstOpenDate = DateTime.fromMillisecondsSinceEpoch(firstOpenEpoch);
+      final diff = DateTime.now().difference(firstOpenDate).inDays;
+      if (diff >= _thresholdDays) {
         shouldRequest = true;
       }
+    }
 
-      // Criteria 2: Nth significant event
-      int eventCount = prefs.getInt(_keyEventCount) ?? 0;
-      if (eventCount >= _thresholdEvents) {
-        shouldRequest = true;
-      }
+    if (shouldRequest) {
+      final effectiveContext = (context != null && context.mounted)
+          ? context
+          : navigatorKey.currentContext;
 
-      // Criteria 3: N days usage
-      int? firstOpenEpoch = prefs.getInt(_keyFirstOpenDate);
-      if (firstOpenEpoch != null) {
-        final firstOpenDate = DateTime.fromMillisecondsSinceEpoch(firstOpenEpoch);
-        final diff = DateTime.now().difference(firstOpenDate).inDays;
-        if (diff >= _thresholdDays) {
-          shouldRequest = true;
+      if (effectiveContext != null && effectiveContext.mounted) {
+        _wasRequestedThisRun = true;
+        try {
+          CustomRatingDialog.show(effectiveContext);
+        } catch (e) {
+          _wasRequestedThisRun = false;
         }
       }
-
-      if (shouldRequest) {
-        if (context != null && context.mounted) {
-          _wasRequestedThisRun = true;
-
-          CustomRatingDialog.show(context);
-        } else {
-          // If no context, we just wait or skip for now to avoid showing dialog on transition screen
-        }
-      } else {
-      }
-    } else {
     }
   }
 
@@ -134,7 +161,10 @@ class ReviewService {
   Future<void> postponeReview(Duration duration) async {
     final prefs = await SharedPreferences.getInstance();
     final nextAllowedDate = DateTime.now().add(duration);
-    await prefs.setInt(_keyNextAllowedDate, nextAllowedDate.millisecondsSinceEpoch);
+    await prefs.setInt(
+      _keyNextAllowedDate,
+      nextAllowedDate.millisecondsSinceEpoch,
+    );
   }
 
   /// Track app open and show dialog if criteria met
@@ -176,8 +206,7 @@ class ReviewService {
   Future<void> openStoreListing() async {
     try {
       await _inAppReview.openStoreListing();
-    } catch (e) {
-    }
+    } catch (e) {}
   }
 
   /// Send email feedback for low ratings (1-3 stars)
@@ -187,23 +216,25 @@ class ReviewService {
         scheme: 'mailto',
         path: 'cybroplay@gmail.com', // Updated support email
         query: encodeQueryParameters(<String, String>{
-          'subject': 'Feedback for Odoo Mobile Community (${rating.toInt()} Stars)',
-          'body': 'Rating: ${rating.toInt()}/5\n\nComment:\n$comment\n\n---\nSent from Odoo Mobile Community'
+          'subject':
+              'Feedback for Odoo Mobile Community (${rating.toInt()} Stars)',
+          'body':
+              'Rating: ${rating.toInt()}/5\n\nComment:\n$comment\n\n---\nSent from Odoo Mobile Community',
         }),
       );
 
       if (await canLaunchUrl(emailLaunchUri)) {
         await launchUrl(emailLaunchUri);
-      } else {
-      }
-    } catch (e) {
-    }
+      } else {}
+    } catch (e) {}
   }
 
   String? encodeQueryParameters(Map<String, String> params) {
     return params.entries
-        .map((MapEntry<String, String> e) =>
-    '${Uri.encodeComponent(e.key)}=${Uri.encodeComponent(e.value)}')
+        .map(
+          (MapEntry<String, String> e) =>
+              '${Uri.encodeComponent(e.key)}=${Uri.encodeComponent(e.value)}',
+        )
         .join('&');
   }
 
@@ -224,13 +255,13 @@ class ReviewService {
     if (firstOpenEpoch != null) {
       final firstOpenDate = DateTime.fromMillisecondsSinceEpoch(firstOpenEpoch);
       final daysSinceFirst = DateTime.now().difference(firstOpenDate).inDays;
-    } else {
-    }
+    } else {}
 
     if (nextAllowedEpoch != null) {
-      final nextAllowedDate = DateTime.fromMillisecondsSinceEpoch(nextAllowedEpoch);
-    } else {
-    }
+      final nextAllowedDate = DateTime.fromMillisecondsSinceEpoch(
+        nextAllowedEpoch,
+      );
+    } else {}
   }
 
   /// Reset all review tracking data (useful for testing)

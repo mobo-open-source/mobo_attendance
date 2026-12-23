@@ -6,7 +6,6 @@ import 'company_session_service.dart';
 ///
 /// Delegates session operations to CompanySessionManager.
 class CompanySessionServiceImpl implements CompanySessionService {
-
   /// Performs login and saves session using session manager.
   @override
   Future<bool> loginAndSaveSession({

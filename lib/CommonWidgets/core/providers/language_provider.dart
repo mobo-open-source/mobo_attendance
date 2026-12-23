@@ -1,10 +1,11 @@
 import 'package:flutter/foundation.dart';
-import 'package:google_mlkit_translation/google_mlkit_translation.dart';
-import 'package:collection/collection.dart';
 
 import '../../../Profile/settings/services/settings_storage_service.dart';
 
-/// Handles app language translation using MLKit On-Device Translator.
+/// Handles app language state and cached translations.
+///
+/// NOTE: on-device ML Kit translation was removed (ML Kit has no iOS
+/// simulator support). Text is returned untranslated unless cached.
 ///
 /// Features:
 /// • On-device translation (no internet required after model download)
@@ -14,12 +15,6 @@ import '../../../Profile/settings/services/settings_storage_service.dart';
 ///
 /// Default language → English
 class LanguageProvider with ChangeNotifier {
-  /// MLKit translator instance
-  OnDeviceTranslator? _translator;
-
-  /// Handles model download / availability
-  final _modelManager = OnDeviceTranslatorModelManager();
-
   /// Current language code (ex: en, ar, hi)
   String _currentCode = 'en';
 
@@ -33,40 +28,13 @@ class LanguageProvider with ChangeNotifier {
 
   bool get isInitializing => _isInitializing;
 
-  /// Converts language code string → MLKit TranslateLanguage enum
-  ///
-  /// Fallback → English if language not supported
-  TranslateLanguage _codeToTranslateLanguageOrEnglish(String code) {
-    final langCode = code.split('_').first;
-
-    final lang = TranslateLanguage.values.firstWhereOrNull(
-      (lang) => lang.bcpCode == langCode,
-    );
-
-    if (lang == null) {
-      return TranslateLanguage.english;
-    }
-
-    return lang;
-  }
-
   /// Preloads translations into cache.
   ///
   /// Useful when:
   /// • Opening new screen
   /// • Bulk translating UI labels
   Future<void> preload(List<String> texts) async {
-    if (_translator == null) return;
-    bool changed = false;
-
-    for (final text in texts) {
-      if (!_cache.containsKey(text)) {
-        final translated = await _translator!.translateText(text);
-        _cache[text] = translated ?? text;
-        changed = true;
-      }
-    }
-    if (changed) await _saveLocalCache();
+    // No translation engine available; nothing to preload.
   }
 
   /// Returns cached translation if available.
@@ -91,27 +59,7 @@ class LanguageProvider with ChangeNotifier {
     _isInitializing = true;
     notifyListeners();
 
-    final targetLang = _codeToTranslateLanguageOrEnglish(targetCode);
-
-    /// Ensure translation model is available
-    final isDownloaded = await _modelManager.isModelDownloaded(
-      targetLang.bcpCode,
-    );
-    if (!isDownloaded) {
-      await _modelManager.downloadModel(targetLang.bcpCode);
-    }
-
-    /// Dispose previous translator before creating new one
-    await _translator?.close();
-
-    _translator = OnDeviceTranslator(
-      sourceLanguage: TranslateLanguage.english,
-      targetLanguage: targetLang,
-    );
-
-    _currentCode = targetLang == TranslateLanguage.english
-        ? 'en'
-        : targetLang.bcpCode;
+    _currentCode = targetCode.split('_').first;
     await _loadLocalCache();
     _isInitializing = false;
     notifyListeners();
@@ -125,19 +73,8 @@ class LanguageProvider with ChangeNotifier {
   /// • If cached → return cached
   /// • Else → translate and cache result
   Future<String> translate(String english) async {
-    if (_currentCode == 'en' || _translator == null) return english;
-
-    if (_cache.containsKey(english)) return _cache[english]!;
-
-    try {
-      final result = await _translator!.translateText(english);
-      final translated = result ?? english;
-      _cache[english] = translated;
-      await _saveLocalCache();
-      return translated;
-    } catch (_) {
-      return english;
-    }
+    if (_currentCode == 'en') return english;
+    return _cache[english] ?? english;
   }
 
   /// Clears current language translation cache.
@@ -149,7 +86,6 @@ class LanguageProvider with ChangeNotifier {
 
   @override
   void dispose() {
-    _translator?.close();
     super.dispose();
   }
 

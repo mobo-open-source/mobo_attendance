@@ -32,14 +32,22 @@ class DashboardShimmer extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _header(),
-            const SizedBox(height: 16),
-            _button(),
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
+            _box(height: 76, radius: 16), // status card
+            const SizedBox(height: 24),
+            _box(height: 14, width: 120), // methods label
+            const SizedBox(height: 10),
+            _box(height: 52, radius: 16),
+            const SizedBox(height: 10),
+            _box(height: 52, radius: 16),
+            const SizedBox(height: 10),
+            _box(height: 52, radius: 16),
+            const SizedBox(height: 24),
+            _box(height: 20, width: 180), // section title
+            const SizedBox(height: 12),
             _statsRow(),
             const SizedBox(height: 16),
             _statsRow(),
-            const SizedBox(height: 16),
-            _list(),
           ],
         ),
       ),
@@ -47,13 +55,17 @@ class DashboardShimmer extends StatelessWidget {
   }
 
   /// Reusable gray rectangle placeholder
-  Widget _box({double height = 20, double width = double.infinity}) {
+  Widget _box({
+    double height = 20,
+    double width = double.infinity,
+    double radius = 12,
+  }) {
     return Container(
       height: height,
       width: width,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(radius),
       ),
     );
   }
@@ -93,9 +105,9 @@ class DashboardShimmer extends StatelessWidget {
   Widget _statsRow() {
     return Row(
       children: [
-        Expanded(child: _box(height: 110)),
+        Expanded(child: _box(height: 130, radius: 16)),
         const SizedBox(width: 16),
-        Expanded(child: _box(height: 110)),
+        Expanded(child: _box(height: 130, radius: 16)),
       ],
     );
   }
@@ -106,7 +118,7 @@ class DashboardShimmer extends StatelessWidget {
     return Column(
       children: List.generate(
         3,
-            (_) => Padding(
+        (_) => Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Row(
             children: [

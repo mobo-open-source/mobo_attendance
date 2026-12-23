@@ -44,7 +44,14 @@ class SubmitLogin extends CredentialsEvent {
   });
 
   @override
-  List<Object?> get props => [context, protocol, url, database, username, password];
+  List<Object?> get props => [
+    context,
+    protocol,
+    url,
+    database,
+    username,
+    password,
+  ];
 }
 
 /// Event used to clear existing error message from state.

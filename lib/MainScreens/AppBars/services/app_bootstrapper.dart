@@ -25,7 +25,6 @@ import 'package:intl/intl.dart';
 ///
 /// Typically used after switching company, logging in, or when global state needs resetting.
 class AppBootstrapper {
-
   /// Dispatches initialization events for all app BLoCs.
   ///
   /// This forces all parts of the app to reload their data, including:
@@ -43,15 +42,19 @@ class AppBootstrapper {
     context.read<RequestAbsenceBloc>().add(InitializeRequestAbsence());
     context.read<EmployeeListBloc>().add(InitializeEmployeeList());
     context.read<AttendanceListBloc>().add(const LoadAttendance(page: 0));
-    context.read<CalendarBloc>().add(LoadCalendarData(
-      month: DateFormat.MMMM().format(DateTime.now()),
-      year: DateTime.now().year,
-    ));
+    context.read<CalendarBloc>().add(
+      LoadCalendarData(
+        month: DateFormat.MMMM().format(DateTime.now()),
+        year: DateTime.now().year,
+      ),
+    );
     context.read<EmployeeCreateBloc>().add(InitializeCreateEmployee());
     context.read<EmployeeFormBloc>().add(LoadEmployeeDetails());
     context.read<AttendanceFormBloc>().add(InitializeAttendanceDetails());
     context.read<PrivateInfoBloc>().add(LoadPrivateInfoDetails());
     context.read<WorkInfoBloc>().add(LoadWorkInfoDetails());
-    context.read<CreateAttendanceBloc>().add(InitializeCreateAttendanceDetails());
+    context.read<CreateAttendanceBloc>().add(
+      InitializeCreateAttendanceDetails(),
+    );
   }
 }

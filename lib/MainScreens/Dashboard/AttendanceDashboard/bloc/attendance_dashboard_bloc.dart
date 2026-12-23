@@ -1,3 +1,4 @@
+import '../../../../CommonWidgets/core/company/session/company_session_manager.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -12,6 +13,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../CommonWidgets/core/company/infrastructure/company_refresh_bus.dart';
+import '../../../../CommonWidgets/core/face/face_match_service.dart';
 import '../../../../LoginPages/credetials/services/app_install_check.dart';
 import '../services/attendance_dashboard_service.dart';
 
@@ -49,6 +51,8 @@ class AttendanceDashboardBloc
   }
 
   Uint8List? decodeOdooImage(dynamic value) {
+    // Odoo 20 wraps binary fields as {'content': <base64>, ...}
+    if (value is Map) value = value['content'];
     if (value is String && value.isNotEmpty) {
       return base64Decode(value);
     }
@@ -72,27 +76,57 @@ class AttendanceDashboardBloc
         errorMessage: null,
         catchError: false,
         connectionError: false,
-        profileImageBytes: null,
+        permissionError: false,
       ),
     );
+
+    // Odoo may have ended this device's session (Preferences > Security >
+    // Devices > Log out, a password change, or db_name moving the server).
+    // Sign out now instead of showing an empty dashboard.
+    if (await CompanySessionManager.verifySession()) {
+      emit(state.copyWith(isLoading: false));
+      return;
+    }
+
     try {
       final prefs = await SharedPreferences.getInstance();
       final userName = prefs.getString('userName') ?? 'User';
 
-      final profileList = await _service.loadProfile();
-      final accessForAdmin = await _service.isAdmin();
+      // Each of these is an independent piece of dashboard data — a single
+      // flaky call (e.g. a transient RPC hiccup) shouldn't take down the
+      // whole dashboard when the rest of the data loaded fine.
+      List<Map<String, dynamic>> profileList = [];
+      try {
+        profileList = await _service.loadProfile();
+      } catch (_) {}
+
+      bool accessForAdmin = false;
+      try {
+        accessForAdmin = await _service.isAdmin();
+      } catch (_) {}
+
       bool isAppNotInstalled = false;
       bool accessForLeaveManager = false;
-      bool success = await AppInstallCheck().checkLeaveModule();
-      if (!success) {
-        isAppNotInstalled = true;
-      } else {
-        isAppNotInstalled = false;
-        accessForLeaveManager = await _service.isHrLeaveManager();
-      }
+      try {
+        bool success = await AppInstallCheck().checkLeaveModule();
+        if (!success) {
+          isAppNotInstalled = true;
+        } else {
+          isAppNotInstalled = false;
+          accessForLeaveManager = await _service.isHrLeaveManager();
+        }
+      } catch (_) {}
 
-      final isCheckedIn = await _service.isEmployeeAlreadyCheckedIn();
-      final monthlyHours = await _service.getCurrentMonthWorkedHours();
+      bool isCheckedIn = false;
+      try {
+        isCheckedIn = await _service.isEmployeeAlreadyCheckedIn();
+      } catch (_) {}
+
+      double monthlyHours = 0.0;
+      try {
+        monthlyHours = await _service.getCurrentMonthWorkedHours();
+      } catch (_) {}
+
       Uint8List? profileImageBytes;
 
       if (profileList.isNotEmpty) {
@@ -136,46 +170,67 @@ class AttendanceDashboardBloc
         }
       }
 
-      // Admin-only statistics
+      // Admin-only statistics — each stat is independent, so one failing
+      // shouldn't blank out the others.
       if (accessForAdmin) {
-        staffCount = await _service.staffCount();
-        last7DaysAbsenteeismTrend = await _service
-            .getAbsenteeismTrendLast7Days();
+        try {
+          staffCount = await _service.staffCount();
+        } catch (_) {}
 
-        final presentEmployee = await _service.getPresentEmployees();
-        staffPresentCount = presentEmployee['count'];
-        staffPresentIds = List<int>.from(presentEmployee['employeeIds'] ?? []);
+        try {
+          last7DaysAbsenteeismTrend = await _service
+              .getAbsenteeismTrendLast7Days();
+        } catch (_) {}
 
-        final absentEmployee = await _service.getAbsentEmployees(
-          staffPresentIds,
-        );
-        staffAbsentCount = absentEmployee['count'];
-        staffAbsentIds = List<int>.from(absentEmployee['employeeIds'] ?? []);
+        try {
+          final presentEmployee = await _service.getPresentEmployees();
+          staffPresentCount = presentEmployee['count'];
+          staffPresentIds = List<int>.from(
+            presentEmployee['employeeIds'] ?? [],
+          );
+        } catch (_) {}
+
+        try {
+          final absentEmployee = await _service.getAbsentEmployees(
+            staffPresentIds ?? [],
+          );
+          staffAbsentCount = absentEmployee['count'];
+          staffAbsentIds = List<int>.from(absentEmployee['employeeIds'] ?? []);
+        } catch (_) {}
+
         try {
           leavePendingCount = await _service.pendingLeaveCount();
           pendingLeaves = await _service.pendingLeaves();
           isAppNotInstalled = false;
         } catch (e) {
-          bool success = await AppInstallCheck().checkLeaveModule();
-
-          if (!success) {
-            isAppNotInstalled = true;
-          } else {
-            leavePendingCount = 0;
-            pendingLeaves = [];
-            isAppNotInstalled = false;
-          }
+          try {
+            bool success = await AppInstallCheck().checkLeaveModule();
+            if (!success) {
+              isAppNotInstalled = true;
+            } else {
+              leavePendingCount = 0;
+              pendingLeaves = [];
+              isAppNotInstalled = false;
+            }
+          } catch (_) {}
         }
-        attendanceStatus = await _service.getTodayAttendanceStatusCounts();
-        staffOnTimeCount = attendanceStatus?.onTime;
-        staffLateInCount = attendanceStatus?.lateIn;
-        staffEarlyInCount = attendanceStatus?.earlyIn;
 
-        onTimeIds = attendanceStatus?.onTimeIds;
-        lateInIds = attendanceStatus?.lateInIds;
-        earlyInIds = attendanceStatus?.earlyInIds;
+        try {
+          attendanceStatus = await _service.getTodayAttendanceStatusCounts();
+          staffOnTimeCount = attendanceStatus.onTime;
+          staffLateInCount = attendanceStatus.lateIn;
+          staffEarlyInCount = attendanceStatus.earlyIn;
+
+          onTimeIds = attendanceStatus.onTimeIds;
+          lateInIds = attendanceStatus.lateInIds;
+          earlyInIds = attendanceStatus.earlyInIds;
+        } catch (_) {}
       }
-      final record = await _service.checkInDetails();
+
+      dynamic record;
+      try {
+        record = await _service.checkInDetails();
+      } catch (_) {}
 
       String checkInTime = "00:00";
       String lastCheckOutTime = "--:--";
@@ -223,10 +278,12 @@ class AttendanceDashboardBloc
           isLoading: false,
           catchError: false,
           connectionError: false,
+          permissionError: false,
           leaveAction: false,
           isTimerLoading: timerLoading,
           userName: userName,
           profileImageBytes: profileImageBytes,
+          clearProfileImage: profileImageBytes == null,
           isCheckIn: isCheckedIn,
           checkInTime: checkInTime,
           lastCheckOutTime: lastCheckOutTime,
@@ -235,6 +292,7 @@ class AttendanceDashboardBloc
           recentActivity: recentActivity,
           accessForAdmin: accessForAdmin,
           accessForLeaveManager: accessForLeaveManager,
+          clearStats: true,
           staffCount: staffCount,
           staffPresentCount: staffPresentCount,
           staffAbsentCount: staffAbsentCount,
@@ -263,6 +321,21 @@ class AttendanceDashboardBloc
         ),
       );
     } catch (e) {
+      // The account is missing the Odoo HR access rights (e.g. a newly
+      // created user not yet assigned to the "Officer"/"User" role), so
+      // reading employee-linked data raises an AccessError. Surface this
+      // distinctly instead of the generic error state.
+      if (e.toString().contains('AccessError')) {
+        emit(
+          state.copyWith(
+            isLoading: false,
+            leaveAction: false,
+            catchError: false,
+            permissionError: true,
+          ),
+        );
+        return;
+      }
       emit(
         state.copyWith(isLoading: false, leaveAction: false, catchError: true),
       );
@@ -273,6 +346,7 @@ class AttendanceDashboardBloc
   /// every second when the employee is checked in.
   void _startTimer(double baseWorkedHours) {
     _timer?.cancel();
+    _timerBaseHours = baseWorkedHours;
     final baseDuration = Duration(seconds: (baseWorkedHours * 3600).round());
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_todayCheckInDateTime == null) return;
@@ -280,6 +354,16 @@ class AttendanceDashboardBloc
       final total = baseDuration + elapsed;
       add(_InternalUpdateWorkedHours(_formatDuration(total)));
     });
+  }
+
+  double _timerBaseHours = 0;
+
+  /// Stops the per-second ticker (called when the app goes to background).
+  void pauseTimer() => _timer?.cancel();
+
+  /// Restarts the ticker after a short background stay, if still checked in.
+  void resumeTimer() {
+    if (_todayCheckInDateTime != null) _startTimer(_timerBaseHours);
   }
 
   /// Internal event handler — updates only the worked hours display.
@@ -342,6 +426,15 @@ class AttendanceDashboardBloc
   ) async {
     emit(state.copyWith(isCheckInLoading: true));
     try {
+      final verifyError = await _verifyEvent(
+        event.method,
+        event.qrValue,
+        event.selfieBytes,
+      );
+      if (verifyError != null) {
+        emit(state.copyWith(errorMessage: verifyError));
+        return;
+      }
       final info = await getLocationAndNetworkInfo();
       final nowStr = _normalizeDate(_getCurrentDateTime());
       final data = {
@@ -356,10 +449,16 @@ class AttendanceDashboardBloc
 
       final success = await _service.createAttendanceDetails(data);
       if (success) {
+        if (event.selfieBytes != null) {
+          await _service.attachSelfie(event.selfieBytes!);
+        }
+        emit(state.copyWith(successMessage: "Check-in successful"));
         add(RefreshDashboard());
       } else {
         emit(state.copyWith(errorMessage: "Check-in failed"));
       }
+    } on AttendanceActionException catch (e) {
+      emit(state.copyWith(errorMessage: e.message));
     } catch (e) {
       emit(
         state.copyWith(
@@ -378,6 +477,15 @@ class AttendanceDashboardBloc
   ) async {
     emit(state.copyWith(isCheckInLoading: true));
     try {
+      final verifyError = await _verifyEvent(
+        event.method,
+        event.qrValue,
+        event.selfieBytes,
+      );
+      if (verifyError != null) {
+        emit(state.copyWith(errorMessage: verifyError));
+        return;
+      }
       final info = await getLocationAndNetworkInfo();
       final data = {
         'check_out': _normalizeDate(_getCurrentDateTime()),
@@ -390,12 +498,18 @@ class AttendanceDashboardBloc
       };
       final success = await _service.writeAttendanceDetails(data);
       if (success) {
+        if (event.selfieBytes != null) {
+          await _service.attachSelfie(event.selfieBytes!);
+        }
         _timer?.cancel();
         _todayCheckInDateTime = null;
+        emit(state.copyWith(successMessage: "Check-out successful"));
         add(RefreshDashboard());
       } else {
         emit(state.copyWith(errorMessage: "Check-out failed"));
       }
+    } on AttendanceActionException catch (e) {
+      emit(state.copyWith(errorMessage: e.message));
     } catch (e) {
       emit(
         state.copyWith(
@@ -405,6 +519,31 @@ class AttendanceDashboardBloc
     } finally {
       emit(state.copyWith(isCheckInLoading: false));
     }
+  }
+
+  /// Verifies the chosen method. For selfie, the face must match the
+  /// employee's profile photo; anything else blocks the punch.
+  Future<String?> _verifyEvent(
+    AttendanceMethod method,
+    String? qrValue,
+    Uint8List? selfieBytes,
+  ) async {
+    if (method == AttendanceMethod.selfie) {
+      if (selfieBytes == null) return 'No selfie captured';
+      var profileBytes = state.profileImageBytes;
+      if (profileBytes == null) {
+        final profile = await _service.loadProfile();
+        if (profile.isNotEmpty) {
+          profileBytes = decodeOdooImage(profile[0]['image_1920']);
+        }
+      }
+      final outcome = await FaceMatchService.verify(
+        profileBytes: profileBytes,
+        selfieBytes: selfieBytes,
+      );
+      return FaceMatchService.messageFor(outcome);
+    }
+    return _service.verifyMethod(method, qrValue);
   }
 
   /// Simple refresh trigger — reloads all dashboard data

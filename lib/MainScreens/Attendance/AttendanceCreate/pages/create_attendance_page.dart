@@ -1,6 +1,8 @@
+import '../../../../CommonWidgets/shared/widgets/mobo_submit_button.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../../../../CommonWidgets/shared/widgets/mobo_employee_tile.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
@@ -234,14 +236,8 @@ class CreateAttendanceView extends StatelessWidget {
       return Container(
         height: 55,
         width: 55,
-        color: isDark
-            ? Colors.white.withOpacity(0.2)
-            : AppStyle.primaryColor.withOpacity(0.2),
-        child: Icon(
-          Icons.person,
-          size: 30,
-          color: isDark ? Colors.white : AppStyle.primaryColor,
-        ),
+        color: AppStyle.primaryColor.withOpacity(0.2),
+        child: Icon(Icons.person, size: 30, color: AppStyle.primaryColor),
       );
     }
     final bool isBase64 = img.startsWith("data:image") || img.length > 500;
@@ -270,9 +266,7 @@ class CreateAttendanceView extends StatelessWidget {
       height: 55,
       width: 55,
       decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withOpacity(0.2)
-            : AppStyle.primaryColor.withOpacity(0.2),
+        color: AppStyle.primaryColor.withOpacity(0.2),
         borderRadius: BorderRadius.circular(0),
       ),
       alignment: Alignment.center,
@@ -282,7 +276,7 @@ class CreateAttendanceView extends StatelessWidget {
               style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
-                color: isDark ? Colors.white : AppStyle.primaryColor,
+                color: AppStyle.primaryColor,
               ),
             )
           : const Icon(Icons.person, size: 30, color: AppStyle.primaryColor),
@@ -301,10 +295,10 @@ class CreateAttendanceView extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+      backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
       appBar: AppBar(
         elevation: 0,
-        backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+        backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
         leading: IconButton(
           icon: Icon(
             HugeIcons.strokeRoundedArrowLeft01,
@@ -338,13 +332,21 @@ class CreateAttendanceView extends StatelessWidget {
                 ),
               ),
             );
-          } else if (state is CreateAttendanceLoaded && state.errorMessage != null) {
+          } else if (state is CreateAttendanceLoaded &&
+              state.errorMessage != null) {
             CustomSnackbar.showError(context, state.errorMessage!);
           } else if (state is CreateAttendanceError) {
             CustomSnackbar.showError(context, state.message);
           }
         },
-        builder: (context, state) {
+        builder: (context, rawState) {
+          // While saving, keep showing the form (as it was just before) so the
+          // Create button can carry the progress animation, instead of
+          // swapping the whole page for a loader.
+          final CreateAttendanceState state = rawState is CreateAttendanceSaving
+              ? rawState.previous
+              : rawState;
+
           if (state is CreateAttendanceLoading) {
             return ShimmerEmployeeDetails(isDark: isDark);
           }
@@ -352,624 +354,499 @@ class CreateAttendanceView extends StatelessWidget {
           if (state is CreateAttendanceLoaded) {
             return Stack(
               children: [
-                SingleChildScrollView(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 24),
-                          decoration: BoxDecoration(
-                            color: isDark ? Colors.grey[850] : Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: [
-                              BoxShadow(
-                                color: isDark
-                                    ? Colors.black.withOpacity(0.18)
-                                    : Colors.black.withOpacity(0.06),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
+                Column(
+                  children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
-                                padding: const EdgeInsets.all(18),
+                                margin: const EdgeInsets.only(bottom: 16),
                                 decoration: BoxDecoration(
-                                  borderRadius: const BorderRadius.only(
-                                    topLeft: Radius.circular(16),
-                                    topRight: Radius.circular(16),
-                                  ),
-                                ),
-                                child: tr(
-                                  'Employee Information',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
+                                  color: isDark
+                                      ? Colors.grey[850]
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
                                     color: isDark
-                                        ? Colors.white
-                                        : Colors.grey[900],
-                                    letterSpacing: -0.3,
+                                        ? Colors.grey[850]!
+                                        : Colors.grey[200]!,
+                                    width: 0.5,
                                   ),
-                                ),
-                              ),
-                              Divider(
-                                height: 1,
-                                color: isDark
-                                    ? Colors.grey[700]
-                                    : Colors.grey[200],
-                              ),
-                              if(!state.isEmployeeSelect)
-                                Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    tr(
-                                      "Employee",
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w400,
-                                        color: isDark
-                                            ? Colors.white70
-                                            : const Color(0xff7F7F7F),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    AttendanceCreateInfo(
-                                      label: "Employee",
-                                      prefixIcon: HugeIcons.strokeRoundedUser,
-                                      value: state.selectedEmployeeName ?? "",
-                                      isEditing: true,
-                                      dropdownItems: state.employees,
-                                      selectedId: state.isEmployeeSelect
-                                          ? state.selectedEmployeeId
-                                          : null,
-                                      onDropdownChanged: (value) {
-                                        if (value != null) {
-                                          context
-                                              .read<CreateAttendanceBloc>()
-                                              .add(SelectEmployee(value));
-                                        }
-                                      },
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0x0D000000),
+                                      offset: Offset(0, 6),
+                                      blurRadius: 16,
+                                      spreadRadius: 2,
                                     ),
                                   ],
                                 ),
-                              ),
-                              if (state.isEmployeeSelect) ...[
-                                Padding(
-                                  padding: const EdgeInsets.all(16.0),
-                                  child: Card(
-                                    margin: const EdgeInsets.only(top: 0),
-                                    elevation: 2,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        14,
+                                        16,
+                                        18,
+                                      ),
+                                      child: tr(
+                                        'Employee Information',
+                                        style: TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                          color: isDark
+                                              ? Colors.white
+                                              : Colors.black,
+                                        ),
+                                      ),
                                     ),
-                                    color: isDark ? Colors.grey[850] : Colors.white,
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(16.0),
-                                      child: Row(
+                                    Divider(
+                                      height: 1,
+                                      color: isDark
+                                          ? Colors.grey[700]
+                                          : Colors.grey.shade200,
+                                    ),
+                                    Padding(
+                                      padding: EdgeInsets.fromLTRB(
+                                        16,
+                                        15,
+                                        16,
+                                        state.isEmployeeSelect ? 0 : 20,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
-                                          CircleAvatar(
-                                            radius: 30,
-                                            backgroundColor:
-                                                Theme.of(context).brightness ==
-                                                    Brightness.dark
-                                                ? Colors.grey[100]
-                                                : Colors.grey[200],
-                                            child:
-                                                state.employeeImage != null &&
-                                                    state
-                                                        .employeeImage!
-                                                        .isNotEmpty
-                                                ? _buildImage(
-                                                    state.employeeImage,
-                                                    isDark,
-                                                    state.selectedEmployeeName,
-                                                  )
-                                                : _placeholder(
-                                                    state.selectedEmployeeName,
-                                                    isDark,
-                                                  ),
-                                          ),
-                                          const SizedBox(width: 16),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Row(
-                                                  children: [
-                                                    Expanded(
-                                                      child: Text(
-                                                        state
-                                                            .selectedEmployeeName!,
-                                                        style: TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          fontSize: 16,
-                                                          color:
-                                                              Theme.of(
-                                                                    context,
-                                                                  ).brightness ==
-                                                                  Brightness.dark
-                                                              ? Colors.white
-                                                              : Colors.black87,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                                const SizedBox(height: 8),
-                                                if (state.employeeJob != null)
-                                                  Padding(
-                                                    padding:
-                                                        const EdgeInsets.only(
-                                                          top: 2,
-                                                        ),
-                                                    child: Row(
-                                                      children: [
-                                                        Icon(
-                                                          HugeIcons
-                                                              .strokeRoundedWork,
-                                                          size: 14,
-                                                          color: isDark
-                                                              ? Colors.grey[400]
-                                                              : Colors.grey[600],
-                                                        ),
-                                                        const SizedBox(width: 6),
-                                                        Expanded(
-                                                          child: Text(
-                                                            state.employeeJob!,
-                                                            style: TextStyle(
-                                                              color: isDark
-                                                                  ? Colors
-                                                                        .grey[300]
-                                                                  : Colors
-                                                                        .grey[600],
-                                                              fontSize: 13,
-                                                            ),
-                                                            maxLines: 2,
-                                                            overflow: TextOverflow
-                                                                .ellipsis,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                const SizedBox(height: 8),
-                                                if (state.employeeEmail != null)
-                                                  Padding(
-                                                    padding:
-                                                        const EdgeInsets.only(
-                                                          top: 2,
-                                                        ),
-                                                    child: Row(
-                                                      children: [
-                                                        Icon(
-                                                          HugeIcons
-                                                              .strokeRoundedMail02,
-                                                          size: 14,
-                                                          color: isDark
-                                                              ? Colors.grey[400]
-                                                              : Colors.grey[600],
-                                                        ),
-                                                        const SizedBox(width: 6),
-                                                        Expanded(
-                                                          child: Text(
-                                                            state.employeeEmail!,
-                                                            style: TextStyle(
-                                                              color: isDark
-                                                                  ? Colors
-                                                                        .grey[300]
-                                                                  : Colors
-                                                                        .grey[600],
-                                                              fontSize: 13,
-                                                            ),
-                                                            maxLines: 2,
-                                                            overflow: TextOverflow
-                                                                .ellipsis,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                              ],
+                                          tr(
+                                            "Employee",
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w500,
+                                              color: isDark
+                                                  ? Colors.white70
+                                                  : const Color(0xff7F7F7F),
                                             ),
                                           ),
-                                          if (state.selectedEmployeeId != null)
-                                            Padding(
-                                              padding: const EdgeInsets.only(
-                                                left: 8.0,
-                                              ),
-                                              child: IconButton(
-                                                constraints: const BoxConstraints(
-                                                  minWidth: 48,
-                                                  minHeight: 48,
-                                                ),
-                                                icon: Icon(
-                                                  HugeIcons
-                                                      .strokeRoundedCancelCircleHalfDot,
-                                                  color: isDark
-                                                      ? Colors.grey[400]
-                                                      : Colors.grey[600],
-                                                  size: 24,
-                                                ),
-                                                onPressed: () {
-                                                  context
-                                                      .read<
-                                                        CreateAttendanceBloc
-                                                      >()
-                                                      .add(
-                                                        ClearSelectedEmployee(),
-                                                      );
-                                                },
-                                              ),
-                                            ),
+                                          const SizedBox(height: 8),
+                                          AttendanceCreateInfo(
+                                            label: "Employee",
+                                            prefixIcon:
+                                                HugeIcons.strokeRoundedUser,
+                                            value:
+                                                state.selectedEmployeeName ??
+                                                "",
+                                            isEditing: true,
+                                            dropdownItems: state.employees,
+                                            selectedId: state.isEmployeeSelect
+                                                ? state.selectedEmployeeId
+                                                : null,
+                                            onDropdownChanged: (value) {
+                                              if (value != null) {
+                                                context
+                                                    .read<
+                                                      CreateAttendanceBloc
+                                                    >()
+                                                    .add(SelectEmployee(value));
+                                              }
+                                            },
+                                          ),
                                         ],
                                       ),
                                     ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 24),
-                          decoration: BoxDecoration(
-                            color: isDark ? Colors.grey[850] : Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: [
-                              BoxShadow(
-                                color: isDark
-                                    ? Colors.black.withOpacity(0.18)
-                                    : Colors.black.withOpacity(0.06),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(18),
-                                decoration: BoxDecoration(
-                                  borderRadius: const BorderRadius.only(
-                                    topLeft: Radius.circular(16),
-                                    topRight: Radius.circular(16),
-                                  ),
-                                ),
-                                child: tr(
-                                  'TimeLog',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.grey[900],
-                                    letterSpacing: -0.3,
-                                  ),
-                                ),
-                              ),
-                              Divider(
-                                height: 1,
-                                color: isDark
-                                    ? Colors.grey[700]
-                                    : Colors.grey[200],
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    tr(
-                                      'Check In',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w400,
-                                        color: isDark
-                                            ? Colors.white70
-                                            : const Color(0xff7F7F7F),
+                                    if (state.isEmployeeSelect)
+                                      Padding(
+                                        padding: const EdgeInsets.all(16),
+                                        child: MoboEmployeeTile(
+                                          avatar:
+                                              state.employeeImage != null &&
+                                                  state
+                                                      .employeeImage!
+                                                      .isNotEmpty
+                                              ? _buildImage(
+                                                  state.employeeImage,
+                                                  isDark,
+                                                  state.selectedEmployeeName,
+                                                )
+                                              : _placeholder(
+                                                  state.selectedEmployeeName,
+                                                  isDark,
+                                                ),
+                                          name:
+                                              state.selectedEmployeeName ?? '',
+                                          job: state.employeeJob,
+                                          email: state.employeeEmail,
+                                          onRemove:
+                                              state.selectedEmployeeId != null
+                                              ? () => context
+                                                    .read<
+                                                      CreateAttendanceBloc
+                                                    >()
+                                                    .add(
+                                                      ClearSelectedEmployee(),
+                                                    )
+                                              : null,
+                                        ),
                                       ),
-                                    ),
-
-                                    const SizedBox(height: 8),
-                                    AttendanceCreateInfo(
-                                      label: "Check In",
-                                      value: _formatDateTime(
-                                        state.checkIn,
-                                        context,
-                                      ),
-                                      isEditing: true,
-                                      isDateInput: true,
-                                      onDateChanged: (date) => context
-                                          .read<CreateAttendanceBloc>()
-                                          .add(UpdateCheckIn(date)),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    tr(
-                                      'Check Out',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w400,
-                                        color: isDark
-                                            ? Colors.white70
-                                            : const Color(0xff7F7F7F),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    AttendanceCreateInfo(
-                                      label: "Check Out",
-                                      value: _formatDateTime(
-                                        state.checkOut,
-                                        context,
-                                      ),
-                                      isEditing: true,
-                                      isDateInput: true,
-                                      onDateChanged: (date) => context
-                                          .read<CreateAttendanceBloc>()
-                                          .add(UpdateCheckOut(date)),
-                                    ),
                                   ],
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 24),
-                          decoration: BoxDecoration(
-                            color: isDark ? Colors.grey[850] : Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: [
-                              BoxShadow(
-                                color: isDark
-                                    ? Colors.black.withOpacity(0.18)
-                                    : Colors.black.withOpacity(0.06),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
                               Container(
-                                padding: const EdgeInsets.all(18),
+                                margin: const EdgeInsets.only(bottom: 16),
                                 decoration: BoxDecoration(
-                                  borderRadius: const BorderRadius.only(
-                                    topLeft: Radius.circular(16),
-                                    topRight: Radius.circular(16),
-                                  ),
-                                ),
-                                child: tr(
-                                  'Work Summary',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
+                                  color: isDark
+                                      ? Colors.grey[850]
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
                                     color: isDark
-                                        ? Colors.white
-                                        : Colors.grey[900],
-                                    letterSpacing: -0.3,
+                                        ? Colors.grey[850]!
+                                        : Colors.grey[200]!,
+                                    width: 0.5,
                                   ),
-                                ),
-                              ),
-                              Divider(
-                                height: 1,
-                                color: isDark
-                                    ? Colors.grey[700]
-                                    : Colors.grey[200],
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Column(
-                                  children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        tr(
-                                          "Worked Hours",
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w400,
-                                            color: isDark
-                                                ? Colors.white70
-                                                : const Color(0xff7F7F7F),
-                                          ),
-                                        ),
-                                        tr(
-                                          _formatWorkedHours(
-                                            state.workedHours,
-                                            context,
-                                          ),
-                                          style: TextStyle(
-                                            color: isDark
-                                                ? Colors.white
-                                                : Colors.black87,
-                                            fontWeight: FontWeight.normal,
-                                            fontSize: 14,
-                                          ),
-                                          textAlign: TextAlign.end,
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        tr(
-                                          "Extra Hours",
-                                          style: TextStyle(
-                                            color: isDark
-                                                ? Colors.grey[400]
-                                                : Colors.grey[600],
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                        tr(
-                                          _formatWorkedHours(
-                                            "00:00",
-                                            context,
-                                          ),
-                                          style: TextStyle(
-                                            color: isDark
-                                                ? Colors.white
-                                                : Colors.black87,
-                                            fontWeight: FontWeight.normal,
-                                            fontSize: 14,
-                                          ),
-                                          textAlign: TextAlign.end,
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        tr(
-                                          "Check In",
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w400,
-                                            color: isDark
-                                                ? Colors.white70
-                                                : const Color(0xff7F7F7F),
-                                          ),
-                                        ),
-                                        tr(
-                                          state.checkIn.isNotEmpty
-                                              ? catchTranslate(
-                                                  context,
-                                                  "Manual",
-                                                )
-                                              : "-",
-                                          style: TextStyle(
-                                            color: isDark
-                                                ? Colors.white
-                                                : Colors.black87,
-                                            fontWeight: FontWeight.normal,
-                                            fontSize: 14,
-                                          ),
-                                          textAlign: TextAlign.end,
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        tr(
-                                          "Check Out",
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w400,
-                                            color: isDark
-                                                ? Colors.white70
-                                                : const Color(0xff7F7F7F),
-                                          ),
-                                        ),
-                                        tr(
-                                          state.checkOut.isNotEmpty
-                                              ? catchTranslate(
-                                                  context,
-                                                  "Manual",
-                                                )
-                                              : "-",
-                                          style: TextStyle(
-                                            color: isDark
-                                                ? Colors.white
-                                                : Colors.black87,
-                                            fontWeight: FontWeight.normal,
-                                            fontSize: 14,
-                                          ),
-                                          textAlign: TextAlign.end,
-                                        ),
-                                      ],
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0x0D000000),
+                                      offset: Offset(0, 6),
+                                      blurRadius: 16,
+                                      spreadRadius: 2,
                                     ),
                                   ],
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        BlocBuilder<
-                          CreateAttendanceBloc,
-                          CreateAttendanceState
-                        >(
-                          builder: (context, state) {
-                            final isSaving = state is CreateAttendanceSaving;
-                            final canCreate =
-                                state is CreateAttendanceLoaded &&
-                                state.selectedEmployeeId != null;
-
-                            return SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton.icon(
-                                onPressed: (canCreate && !isSaving && state.isEmployeeSelect)
-                                    ? () => context
-                                          .read<CreateAttendanceBloc>()
-                                          .add(SaveAttendance())
-                                    : null,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: isDark
-                                      ? Colors.white
-                                      : AppStyle.primaryColor,
-                                  foregroundColor: isDark
-                                      ? Colors.black
-                                      :Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-                                  elevation: 0,
-                                  shadowColor: Colors.transparent,
-                                  disabledBackgroundColor: isDark
-                                      ? Colors.grey[700]!
-                                      : Colors.grey[400]!,
-                                ),
-                                icon: Icon(
-                                  HugeIcons.strokeRoundedNoteAdd,
-                                  color: isDark ? Colors.black : Colors.white,
-                                  size: 20,
-                                ),
-                                label: isSaving
-                                    ? LoadingAnimationWidget.threeArchedCircle(
-                                        color: isDark
-                                            ? Colors.black
-                                            : Colors.white,
-                                        size: 22,
-                                      )
-                                    : tr(
-                                        "Create Attendance",
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        14,
+                                        16,
+                                        18,
+                                      ),
+                                      child: tr(
+                                        'TimeLog',
                                         style: TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
                                           color: isDark
-                                              ? Colors.black
-                                              : Colors.white,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 16,
+                                              ? Colors.white
+                                              : Colors.black,
                                         ),
                                       ),
+                                    ),
+                                    Divider(
+                                      height: 1,
+                                      color: isDark
+                                          ? Colors.grey[700]
+                                          : Colors.grey.shade200,
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        15,
+                                        16,
+                                        20,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          tr(
+                                            'Check In',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w400,
+                                              color: isDark
+                                                  ? Colors.white70
+                                                  : const Color(0xff7F7F7F),
+                                            ),
+                                          ),
+
+                                          const SizedBox(height: 8),
+                                          AttendanceCreateInfo(
+                                            label: "Check In",
+                                            value: _formatDateTime(
+                                              state.checkIn,
+                                              context,
+                                            ),
+                                            isEditing: true,
+                                            isDateInput: true,
+                                            onDateChanged: (date) => context
+                                                .read<CreateAttendanceBloc>()
+                                                .add(UpdateCheckIn(date)),
+                                          ),
+                                          const SizedBox(height: 16),
+                                          tr(
+                                            'Check Out',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w400,
+                                              color: isDark
+                                                  ? Colors.white70
+                                                  : const Color(0xff7F7F7F),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          AttendanceCreateInfo(
+                                            label: "Check Out",
+                                            value: _formatDateTime(
+                                              state.checkOut,
+                                              context,
+                                            ),
+                                            isEditing: true,
+                                            isDateInput: true,
+                                            onDateChanged: (date) => context
+                                                .read<CreateAttendanceBloc>()
+                                                .add(UpdateCheckOut(date)),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            );
-                          },
+                              Container(
+                                margin: const EdgeInsets.only(bottom: 16),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? Colors.grey[850]
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: isDark
+                                        ? Colors.grey[850]!
+                                        : Colors.grey[200]!,
+                                    width: 0.5,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0x0D000000),
+                                      offset: Offset(0, 6),
+                                      blurRadius: 16,
+                                      spreadRadius: 2,
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        14,
+                                        16,
+                                        18,
+                                      ),
+                                      child: tr(
+                                        'Work Summary',
+                                        style: TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                          color: isDark
+                                              ? Colors.white
+                                              : Colors.black,
+                                        ),
+                                      ),
+                                    ),
+                                    Divider(
+                                      height: 1,
+                                      color: isDark
+                                          ? Colors.grey[700]
+                                          : Colors.grey.shade200,
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        15,
+                                        16,
+                                        20,
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              tr(
+                                                "Worked Hours",
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w400,
+                                                  color: isDark
+                                                      ? Colors.white70
+                                                      : const Color(0xff7F7F7F),
+                                                ),
+                                              ),
+                                              tr(
+                                                _formatWorkedHours(
+                                                  state.workedHours,
+                                                  context,
+                                                ),
+                                                style: TextStyle(
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : Colors.black87,
+                                                  fontWeight: FontWeight.normal,
+                                                  fontSize: 14,
+                                                ),
+                                                textAlign: TextAlign.end,
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              tr(
+                                                "Extra Hours",
+                                                style: TextStyle(
+                                                  color: isDark
+                                                      ? Colors.grey[400]
+                                                      : Colors.grey[600],
+                                                  fontWeight: FontWeight.w500,
+                                                ),
+                                              ),
+                                              tr(
+                                                _formatWorkedHours(
+                                                  "00:00",
+                                                  context,
+                                                ),
+                                                style: TextStyle(
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : Colors.black87,
+                                                  fontWeight: FontWeight.normal,
+                                                  fontSize: 14,
+                                                ),
+                                                textAlign: TextAlign.end,
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              tr(
+                                                "Check In",
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w400,
+                                                  color: isDark
+                                                      ? Colors.white70
+                                                      : const Color(0xff7F7F7F),
+                                                ),
+                                              ),
+                                              tr(
+                                                state.checkIn.isNotEmpty
+                                                    ? catchTranslate(
+                                                        context,
+                                                        "Manual",
+                                                      )
+                                                    : "-",
+                                                style: TextStyle(
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : Colors.black87,
+                                                  fontWeight: FontWeight.normal,
+                                                  fontSize: 14,
+                                                ),
+                                                textAlign: TextAlign.end,
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 10),
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              tr(
+                                                "Check Out",
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w400,
+                                                  color: isDark
+                                                      ? Colors.white70
+                                                      : const Color(0xff7F7F7F),
+                                                ),
+                                              ),
+                                              tr(
+                                                state.checkOut.isNotEmpty
+                                                    ? catchTranslate(
+                                                        context,
+                                                        "Manual",
+                                                      )
+                                                    : "-",
+                                                style: TextStyle(
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : Colors.black87,
+                                                  fontWeight: FontWeight.normal,
+                                                  fontSize: 14,
+                                                ),
+                                                textAlign: TextAlign.end,
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ],
+                      ),
                     ),
-                  ),
+                    // Create button pinned to the bottom so it stays
+                    // visible while the form scrolls.
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).scaffoldBackgroundColor,
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.06),
+                            blurRadius: 12,
+                            offset: const Offset(0, -4),
+                          ),
+                        ],
+                      ),
+                      child: SafeArea(
+                        top: false,
+                        child:
+                            BlocBuilder<
+                              CreateAttendanceBloc,
+                              CreateAttendanceState
+                            >(
+                              builder: (context, state) {
+                                final isSaving =
+                                    state is CreateAttendanceSaving;
+                                final canCreate =
+                                    state is CreateAttendanceLoaded &&
+                                    state.selectedEmployeeId != null;
+
+                                return MoboSubmitButton(
+                                  label: 'Create Attendance',
+                                  loadingLabel: 'Creating Attendance',
+                                  icon: HugeIcons.strokeRoundedNoteAdd,
+                                  isLoading: isSaving,
+                                  onPressed:
+                                      (canCreate && state.isEmployeeSelect)
+                                      ? () => context
+                                            .read<CreateAttendanceBloc>()
+                                            .add(SaveAttendance())
+                                      : null,
+                                );
+                              },
+                            ),
+                      ),
+                    ),
+                  ],
                 ),
-                if (state is CreateAttendanceSaving)
-                  Center(
-                    child: LoadingAnimationWidget.fourRotatingDots(
-                      color: isDark ? Colors.white : AppStyle.primaryColor,
-                      size: 60,
-                    ),
-                  ),
               ],
             );
           }
@@ -977,7 +854,9 @@ class CreateAttendanceView extends StatelessWidget {
           return Center(
             child: Container(
               child: LoadingAnimationWidget.fourRotatingDots(
-                color: isDark ? Colors.white : AppStyle.primaryColor,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white
+                    : AppStyle.primaryColor,
                 size: 60,
               ),
             ),

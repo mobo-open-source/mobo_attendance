@@ -1,3 +1,6 @@
+import 'CommonWidgets/core/network/device_user_agent.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
+import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
@@ -5,13 +8,11 @@ import 'package:video_player/video_player.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/date_symbol_data_local.dart';
-
 import 'CommonWidgets/core/company/providers/company_provider.dart';
 import 'CommonWidgets/core/language/translation_strings.dart';
 import 'CommonWidgets/core/navigation/global_keys.dart';
 import 'CommonWidgets/core/providers/language_provider.dart';
 import 'CommonWidgets/core/providers/locale_provider.dart';
-import 'CommonWidgets/core/providers/motion_provider.dart';
 import 'CommonWidgets/core/providers/theme_provider.dart';
 import 'LoginPages/login/pages/login_screen.dart';
 import 'LoginPages/startPages/splash_screen.dart';
@@ -39,7 +40,7 @@ import 'MainScreens/Employees/EmployeeForm/SmartTabs/WorkInfo/bloc/work_info_blo
 import 'MainScreens/Employees/EmployeeList/bloc/employee_list_bloc.dart';
 import 'Profile/settings/services/settings_storage_service.dart';
 
-final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+final GlobalKey<NavigatorState> navigatorKey = appNavigatorKey;
 
 /// Entry point of the application.
 ///
@@ -54,6 +55,29 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 ///   • Starts the app with [LoginApp] as root widget
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Last-resort handlers: an uncaught async error must not kill the app, and
+  // a widget build failure should show a clean message, not a grey screen.
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) => true;
+  ErrorWidget.builder = (details) => kReleaseMode
+      ? const Material(
+          child: Center(
+            child: Padding(
+              padding: EdgeInsets.all(24),
+              child: Text(
+                'Something went wrong. Please go back and try again.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        )
+      : ErrorWidget(details.exception);
+
+  // Read the phone model once so Odoo's Devices list names this phone.
+  await DeviceUserAgent.init();
 
   // Initialize locale-specific date/number formatting
   await initializeDateFormatting();
@@ -73,10 +97,6 @@ void main() async {
     await translationService.preload(TranslationStrings.preloadKeys);
   }
 
-  // Load reduce motion preference (accessibility)
-  final reduceMotion =
-      await settingsStorageService.getBool('reduceMotion') ?? false;
-
   // Initialize and start splash screen background video
   final VideoPlayerController videoController = VideoPlayerController.asset(
     'assets/Attendance.mp4',
@@ -94,9 +114,6 @@ void main() async {
 
         // Theme & appearance
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
-        ChangeNotifierProvider(
-          create: (_) => MotionProvider()..setReduceMotion(reduceMotion),
-        ),
 
         // Company/session data
         ChangeNotifierProvider(
@@ -132,7 +149,8 @@ void main() async {
             lazy: false,
           ),
           BlocProvider<RequestAbsenceBloc>(
-            create: (_) => RequestAbsenceBloc()..add(InitializeRequestAbsence()),
+            create: (_) =>
+                RequestAbsenceBloc()..add(InitializeRequestAbsence()),
             lazy: false,
           ),
 
@@ -171,27 +189,20 @@ void main() async {
             lazy: false,
           ),
           BlocProvider<EmployeeFormBloc>(
-            create: (_) =>
-            EmployeeFormBloc()
-              ..add(LoadEmployeeDetails()),
+            create: (_) => EmployeeFormBloc()..add(LoadEmployeeDetails()),
             lazy: false,
           ),
           BlocProvider<AttendanceFormBloc>(
             create: (_) =>
-            AttendanceFormBloc()
-              ..add(InitializeAttendanceDetails()),
+                AttendanceFormBloc()..add(InitializeAttendanceDetails()),
             lazy: false,
           ),
           BlocProvider<PrivateInfoBloc>(
-            create: (_) =>
-            PrivateInfoBloc()
-              ..add(LoadPrivateInfoDetails()),
+            create: (_) => PrivateInfoBloc()..add(LoadPrivateInfoDetails()),
             lazy: false,
           ),
           BlocProvider<WorkInfoBloc>(
-            create: (_) =>
-            WorkInfoBloc()
-              ..add(LoadWorkInfoDetails()),
+            create: (_) => WorkInfoBloc()..add(LoadWorkInfoDetails()),
             lazy: false,
           ),
         ],
@@ -234,7 +245,7 @@ class _LoginAppState extends State<LoginApp> {
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
 
-    return  MaterialApp(
+    return MaterialApp(
       title: 'Login Page',
       theme: themeProvider.lightTheme,
       darkTheme: themeProvider.darkTheme,
@@ -260,22 +271,12 @@ class _LoginAppState extends State<LoginApp> {
             builder = (context) => SplashScreen();
         }
 
-        final motionProvider = Provider.of<MotionProvider>(
-          navigatorKey.currentContext!,
-          listen: false,
-        );
-
         return PageRouteBuilder(
           pageBuilder: (context, animation, secondaryAnimation) =>
               builder(context),
-          transitionDuration: motionProvider.reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 300),
-          reverseTransitionDuration: motionProvider.reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 300),
+          transitionDuration: const Duration(milliseconds: 300),
+          reverseTransitionDuration: const Duration(milliseconds: 300),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            if (motionProvider.reduceMotion) return child;
             return FadeTransition(opacity: animation, child: child);
           },
         );

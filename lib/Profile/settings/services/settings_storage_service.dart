@@ -1,3 +1,4 @@
+import '../../../CommonWidgets/core/network/odoo_server_database.dart';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -20,7 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///   ```
 class SettingsStorageService {
   static final SettingsStorageService _instance =
-  SettingsStorageService._internal();
+      SettingsStorageService._internal();
 
   factory SettingsStorageService() => _instance;
   SettingsStorageService._internal();
@@ -66,12 +67,15 @@ class SettingsStorageService {
   // Type-specific setters & getters
   // ────────────────────────────────────────────────
 
-  Future<void> setBool(String key, bool value) async => _prefs.setBool(key, value);
-  Future<void> setString(String key, String value) async => _prefs.setString(key, value);
+  Future<void> setBool(String key, bool value) async =>
+      _prefs.setBool(key, value);
+  Future<void> setString(String key, String value) async =>
+      _prefs.setString(key, value);
   String? getString(String key) => _prefs.getString(key);
   Future<void> setInt(String key, int value) async => _prefs.setInt(key, value);
   int? getInt(String key) => _prefs.getInt(key);
-  Future<void> setDouble(String key, double value) async => _prefs.setDouble(key, value);
+  Future<void> setDouble(String key, double value) async =>
+      _prefs.setDouble(key, value);
   double? getDouble(String key) => _prefs.getDouble(key);
   bool? getBool(String key) => _prefs.getBool(key);
 
@@ -86,6 +90,6 @@ class SettingsStorageService {
   ///
   /// Use with caution — this deletes **everything**, including login tokens,
   /// theme preferences, language settings, etc.
-  Future<void> clearAll() async => _prefs.clear();
+  Future<void> clearAll() async =>
+      OdooServerDatabase.clearPreferencesKeepingDatabases(_prefs);
 }
-

@@ -22,8 +22,8 @@ class PrivateInfoBloc extends Bloc<PrivateInfoEvent, PrivateInfoState> {
   late PrivateInfoService _service;
 
   PrivateInfoBloc({PrivateInfoService? service})
-      : _service = service ?? PrivateInfoService(),
-        super(PrivateInfoState(isLoading: true, dropdownFocusNode: FocusNode())) {
+    : _service = service ?? PrivateInfoService(),
+      super(PrivateInfoState(isLoading: true, dropdownFocusNode: FocusNode())) {
     on<LoadPrivateInfo>(_onLoadPrivateInfo);
     on<LoadPrivateInfoDetails>(_onLoadPrivateInfoDetails);
     on<ToggleEditMode>(_onToggleEditMode);
@@ -115,13 +115,15 @@ class PrivateInfoBloc extends Bloc<PrivateInfoEvent, PrivateInfoState> {
       final details = await _service.loadEmployeeDetails(event.employeeId);
 
       if (details == null) {
-        emit(state.copyWith(
-          isLoading: false,
-          errorMessage: "Employee not found",
-          countries: preservedCountries,
-          states: preservedStates,
-          languages: preservedLanguages,
-        ));
+        emit(
+          state.copyWith(
+            isLoading: false,
+            errorMessage: "Employee not found",
+            countries: preservedCountries,
+            states: preservedStates,
+            languages: preservedLanguages,
+          ),
+        );
         return;
       }
 
@@ -217,14 +219,8 @@ class PrivateInfoBloc extends Bloc<PrivateInfoEvent, PrivateInfoState> {
               : null,
         ),
       );
-
     } catch (e) {
-      emit(
-        state.copyWith(
-          isLoading: false,
-          showError: true,
-        ),
-      );
+      emit(state.copyWith(isLoading: false, showError: true));
     }
   }
 
@@ -246,7 +242,6 @@ class PrivateInfoBloc extends Bloc<PrivateInfoEvent, PrivateInfoState> {
           languages: languages,
         ),
       );
-
     } catch (e) {
       emit(
         state.copyWith(
@@ -360,9 +355,16 @@ class PrivateInfoBloc extends Bloc<PrivateInfoEvent, PrivateInfoState> {
         'visa_no': safeText(state.visaNoController.text),
         'permit_no': safeText(state.permitNoController.text),
         'visa_expire': safeDate(state.visaExpireController.text),
-        'work_permit_expiration_date':
-        safeDate(state.workPermitExpireController.text),
+        'work_permit_expiration_date': safeDate(
+          state.workPermitExpireController.text,
+        ),
       };
+
+      if (majorVersion >= 20) {
+        data.remove('private_car_plate');
+        data.remove('ssnid');
+        data.remove('study_school');
+      }
 
       // Version-aware field names
       if (majorVersion >= 18) {
@@ -373,7 +375,10 @@ class PrivateInfoBloc extends Bloc<PrivateInfoEvent, PrivateInfoState> {
         data['gender'] = state.selectedGender;
       }
 
-      final result = await _service.updateEmployeeDetails(event.employeeId, data);
+      final result = await _service.updateEmployeeDetails(
+        event.employeeId,
+        data,
+      );
       if (result['success'] == true) {
         add(LoadPrivateInfo(event.employeeId, showLoading: false));
         emit(
@@ -451,14 +456,17 @@ class PrivateInfoBloc extends Bloc<PrivateInfoEvent, PrivateInfoState> {
             showWarning: true,
             isSaving: false,
             warningMessage:
-            result['warningMessage'] ??
+                result['warningMessage'] ??
                 "Warning: Could not update work permit",
           ),
         );
       } else {
         emit(
-          state.copyWith(showError: true, errorMessage: result['errorMessage'],
-            isSaving: false,),
+          state.copyWith(
+            showError: true,
+            errorMessage: result['errorMessage'],
+            isSaving: false,
+          ),
         );
       }
     } catch (e) {
@@ -499,7 +507,7 @@ class PrivateInfoBloc extends Bloc<PrivateInfoEvent, PrivateInfoState> {
           state.copyWith(
             showWarning: true,
             warningMessage:
-            result['warningMessage'] ??
+                result['warningMessage'] ??
                 "Warning: Could not delete work permit",
           ),
         );

@@ -1,3 +1,4 @@
+import '../../../CommonWidgets/core/network/odoo_server_database.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -10,7 +11,6 @@ import '../../../CommonWidgets/core/company/services/company_session_service_imp
 import '../../../CommonWidgets/core/company/session/company_session_manager.dart';
 import '../../../CommonWidgets/core/language/translate_widget.dart';
 import '../../../CommonWidgets/core/providers/language_provider.dart';
-import '../../../CommonWidgets/core/providers/motion_provider.dart';
 import '../../../CommonWidgets/core/security/secure_storage_service.dart';
 import '../../../CommonWidgets/globals.dart';
 import '../../../MainScreens/AppBars/pages/common_app_bar.dart';
@@ -107,7 +107,6 @@ class CredentialsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final motionProvider = Provider.of<MotionProvider>(context, listen: false);
 
     return BlocProvider(
       create: (context) => CredentialsBloc(
@@ -139,27 +138,31 @@ class CredentialsPage extends StatelessWidget {
                             top: 0,
                             left: 0,
                             child: SafeArea(
-                              child: BlocBuilder<CredentialsBloc, CredentialsState>(
-                                builder: (context, state) => Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
-                                    onTap: () => Navigator.pop(context),
-                                    borderRadius: BorderRadius.circular(32),
-                                    child: Container(
-                                      height: 64,
-                                      width: 64,
-                                      alignment: Alignment.center,
-                                      child: Icon(
-                                        HugeIcons.strokeRoundedArrowLeft01,
-                                        color: state.isLoading
-                                            ? Colors.white54
-                                            : Colors.white,
-                                        size: 24,
+                              child:
+                                  BlocBuilder<
+                                    CredentialsBloc,
+                                    CredentialsState
+                                  >(
+                                    builder: (context, state) => Material(
+                                      color: Colors.transparent,
+                                      child: InkWell(
+                                        onTap: () => Navigator.pop(context),
+                                        borderRadius: BorderRadius.circular(32),
+                                        child: Container(
+                                          height: 64,
+                                          width: 64,
+                                          alignment: Alignment.center,
+                                          child: Icon(
+                                            HugeIcons.strokeRoundedArrowLeft01,
+                                            color: state.isLoading
+                                                ? Colors.white54
+                                                : Colors.white,
+                                            size: 24,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ),
                             ),
                           ),
                           SafeArea(
@@ -175,11 +178,12 @@ class CredentialsPage extends StatelessWidget {
                                         fit: BoxFit.fitWidth,
                                         height: 30,
                                         width: 30,
-                                        errorBuilder: (_, __, ___) => const Icon(
-                                          HugeIcons.strokeRoundedTask01,
-                                          color: Color(0xFFC03355),
-                                          size: 30,
-                                        ),
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(
+                                              HugeIcons.strokeRoundedTask01,
+                                              color: Color(0xFFC03355),
+                                              size: 30,
+                                            ),
                                       ),
                                       const SizedBox(width: 10),
                                       const Text(
@@ -206,7 +210,6 @@ class CredentialsPage extends StatelessWidget {
                               protocol: protocol,
                               url: url,
                               database: database,
-                              motionProvider: motionProvider,
                             ),
                           ),
                         ),
@@ -232,13 +235,11 @@ class _LoginForm extends StatefulWidget {
   final String protocol;
   final String url;
   final String database;
-  final MotionProvider motionProvider;
 
   const _LoginForm({
     required this.protocol,
     required this.url,
     required this.database,
-    required this.motionProvider,
   });
 
   @override
@@ -358,17 +359,21 @@ class _LoginFormState extends State<_LoginForm> {
 
             const SizedBox(height: 20),
             BlocConsumer<CredentialsBloc, CredentialsState>(
-              listener: (context, state) async{
+              listener: (context, state) async {
                 if (state.loginSuccess) {
                   final checker = AppInstallCheck();
                   final isInstalled = await checker.checkRequiredModules();
 
                   if (!isInstalled) {
                     final prefs = await SharedPreferences.getInstance();
-                    List<String> urlHistory = prefs.getStringList('urlHistory') ?? [];
-                    bool isGetStarted = prefs.getBool('hasSeenGetStarted') ?? false;
+                    List<String> urlHistory =
+                        prefs.getStringList('urlHistory') ?? [];
+                    bool isGetStarted =
+                        prefs.getBool('hasSeenGetStarted') ?? false;
 
-                    await prefs.clear();
+                    await OdooServerDatabase.clearPreferencesKeepingDatabases(
+                      prefs,
+                    );
 
                     await prefs.setStringList('urlHistory', urlHistory);
                     await prefs.setBool('hasSeenGetStarted', isGetStarted);
@@ -377,10 +382,13 @@ class _LoginFormState extends State<_LoginForm> {
                     await SecureStorageService().deleteAllPasswords();
                     AppShutdownManager.resetAllBlocs();
                     Navigator.pushNamedAndRemoveUntil(
-                        context, '/login', (route) => false);
+                      context,
+                      '/login',
+                      (route) => false,
+                    );
                     if (context.mounted) {
-                      final parent =
-                      context.findAncestorWidgetOfExactType<CredentialsPage>();
+                      final parent = context
+                          .findAncestorWidgetOfExactType<CredentialsPage>();
                       parent?.showModuleMissingDialog(context);
                     }
                     return;
@@ -390,12 +398,11 @@ class _LoginFormState extends State<_LoginForm> {
                       context,
                       PageRouteBuilder(
                         pageBuilder: (_, __, ___) => const CommonAppBar(),
-                        transitionDuration: widget.motionProvider.reduceMotion
-                            ? Duration.zero
-                            : const Duration(milliseconds: 300),
+                        transitionDuration: const Duration(milliseconds: 300),
                         transitionsBuilder: (_, animation, __, child) =>
                             FadeTransition(opacity: animation, child: child),
-                      ), (route) => false,
+                      ),
+                      (route) => false,
                     );
                   }
                 }
@@ -485,13 +492,15 @@ class _LoginFormState extends State<_LoginForm> {
         controller: controller,
         obscureText: isPasswordField ? !(isPasswordVisible ?? false) : false,
         onChanged: onChanged,
-        validator: (v) => v?.isEmpty ?? true ? translationService.getCached('$label is required') : null,
+        validator: (v) => v?.isEmpty ?? true
+            ? translationService.getCached('$label is required')
+            : null,
         autofillHints: isPasswordField
             ? [AutofillHints.password]
             : [AutofillHints.username],
         style: GoogleFonts.manrope(color: Colors.black),
         decoration: InputDecoration(
-          hintText: translationService.getCached(label)??label,
+          hintText: translationService.getCached(label) ?? label,
           hintStyle: GoogleFonts.manrope(
             fontSize: 14,
             fontWeight: FontWeight.w400,
@@ -506,7 +515,9 @@ class _LoginFormState extends State<_LoginForm> {
                     isPasswordVisible == true
                         ? Icons.visibility
                         : Icons.visibility_off,
-                    color: isPasswordVisible == true ? Colors.black26 : Colors.black45,
+                    color: isPasswordVisible == true
+                        ? Colors.black26
+                        : Colors.black45,
                     size: 20,
                   ),
                   onPressed: onVisibilityToggle,

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
@@ -7,6 +8,19 @@ import 'package:odoo_rpc/odoo_rpc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../CommonWidgets/core/company/session/company_session_manager.dart';
+
+/// Thrown when a check-in / check-out is rejected, carrying a user-facing
+/// explanation.
+class AttendanceActionException implements Exception {
+  final String message;
+  AttendanceActionException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+/// Method used to verify a check-in / check-out.
+enum AttendanceMethod { gps, qr, selfie }
 
 /// Service layer responsible for all backend communication related to the
 /// attendance dashboard.
@@ -44,7 +58,7 @@ class AttendanceDashboardService {
       return await CompanySessionManager.callKwWithCompany({
             'model': 'res.users',
             'method': 'has_group',
-            'args': [userId,'hr_attendance.group_hr_attendance_manager'],
+            'args': [userId, 'hr_attendance.group_hr_attendance_manager'],
             'kwargs': {},
           }) ==
           true;
@@ -162,26 +176,29 @@ class AttendanceDashboardService {
   /// record (check_out = false)
   Future<Map<String, dynamic>> getPresentEmployees() async {
     try {
+      // search_read + dedupe instead of read_group: Odoo 20 changed the
+      // read_group signature/return shape, which broke this count.
       final result = await CompanySessionManager.callKwWithCompany({
         'model': 'hr.attendance',
-        'method': 'read_group',
+        'method': 'search_read',
         'args': [
           [
             ['check_out', '=', false],
           ],
-          ['employee_id'],
-          ['employee_id'],
         ],
-        'kwargs': {},
+        'kwargs': {
+          'fields': ['employee_id'],
+        },
       });
 
-      final List<dynamic> attendances = result as List<dynamic>;
+      final Set<int> ids = {};
+      for (final rec in (result as List<dynamic>)) {
+        final emp = rec['employee_id'];
+        if (emp is List && emp.isNotEmpty) ids.add(emp.first as int);
+      }
+      final List<int> employeeIds = ids.toList();
 
-      final List<int> employeeIds = attendances
-          .map<int>((e) => (e['employee_id'] as List).first as int)
-          .toList();
-
-      return {'count': attendances.length, 'employeeIds': employeeIds};
+      return {'count': employeeIds.length, 'employeeIds': employeeIds};
     } catch (e) {
       throw Exception('Failed to get present employees: $e');
     }
@@ -248,7 +265,7 @@ class AttendanceDashboardService {
       final int majorVersion = parseMajorVersion(version);
 
       List<String> fields;
-      if (majorVersion >= 18){
+      if (majorVersion >= 18) {
         fields = [
           'name',
           'employee_id',
@@ -281,10 +298,7 @@ class AttendanceDashboardService {
             ],
           ],
         ],
-        'kwargs': {
-          'fields': fields,
-          'order': 'request_date_from desc',
-        },
+        'kwargs': {'fields': fields, 'order': 'request_date_from desc'},
       });
 
       return (records as List)
@@ -338,46 +352,119 @@ class AttendanceDashboardService {
   ///
   /// Also calls the systray attendance endpoint for real-time tracking
   Future<bool> createAttendanceDetails(Map<String, dynamic> data) async {
+    Object? failure;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      int userId = prefs.getInt('userId') ?? 0;
-
-      final employeeResult = await CompanySessionManager.callKwWithCompany({
-        'model': 'hr.employee',
-        'method': 'search_read',
-        'args': [
-          [
-            ['user_id', '=', userId],
-          ],
-        ],
-        'kwargs': {
-          'fields': ['id'],
-          'limit': 1,
-        },
-      });
-      if (employeeResult == null || employeeResult.isEmpty) {
-        return false;
-      }
-      data['employee_id'] = employeeResult[0]['id'];
-
-      await CompanySessionManager.callSystrayAttendance(
+      final result = await CompanySessionManager.callSystrayAttendance(
         latitude: data['in_latitude'],
         longitude: data['in_longitude'],
       );
-
-      return true;
+      if (result is Map && result['error'] != null) {
+        failure = result['error'];
+      } else {
+        return true;
+      }
     } catch (e) {
-      return false;
+      failure = e;
     }
+    throw AttendanceActionException(await _explainFailure(failure, 'Check-in'));
   }
 
   /// Updates the current open attendance record (check-out)
   Future<bool> writeAttendanceDetails(Map<String, dynamic> data) async {
+    Object? failure;
+    try {
+      final result = await CompanySessionManager.callSystrayAttendance(
+        latitude: data['out_latitude'],
+        longitude: data['out_longitude'],
+      );
+      if (result is Map && result['error'] != null) {
+        failure = result['error'];
+      } else {
+        return true;
+      }
+    } catch (e) {
+      failure = e;
+    }
+    throw AttendanceActionException(
+      await _explainFailure(failure, 'Check-out'),
+    );
+  }
+
+  /// Builds a user-facing reason for a failed check-in / check-out.
+  ///
+  /// The server resolves the employee from the session user, so the most
+  /// common cause is a login with no employee record; it is checked first.
+  Future<String> _explainFailure(Object? failure, String action) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      int userId = prefs.getInt('userId') ?? 0;
+      final userId = prefs.getInt('userId') ?? 0;
+      final employees = await CompanySessionManager.callKwWithCompany({
+        'model': 'hr.employee',
+        'method': 'search_read',
+        'args': [
+          [
+            ['user_id', '=', userId],
+          ],
+        ],
+        'kwargs': {
+          'fields': ['id'],
+          'limit': 1,
+          'context': {'active_test': false},
+        },
+      });
+      if (employees == null || employees.isEmpty) {
+        return 'No employee is linked to this user, so $action is not '
+            'possible. Please contact your administrator.';
+      }
+    } catch (_) {}
 
-      final employeeResult = await CompanySessionManager.callKwWithCompany({
+    if (failure is OdooException) {
+      final text = failure.message.toString().trim();
+      if (text.isNotEmpty) return text;
+    }
+    return '$action failed. Please try again.';
+  }
+
+  /// Validates the chosen check-in/out method before the punch is sent.
+  ///
+  /// Returns an error message, or null when the method is verified.
+  /// GPS needs no extra check; QR must match the employee badge barcode.
+  Future<String?> verifyMethod(AttendanceMethod method, String? qrValue) async {
+    if (method != AttendanceMethod.qr) return null;
+    final prefs = await SharedPreferences.getInstance();
+    final userId = prefs.getInt('userId') ?? 0;
+    final result = await CompanySessionManager.callKwWithCompany({
+      'model': 'hr.employee',
+      'method': 'search_read',
+      'args': [
+        [
+          ['user_id', '=', userId],
+        ],
+      ],
+      'kwargs': {
+        'fields': ['barcode'],
+        'limit': 1,
+      },
+    });
+    final barcode = (result is List && result.isNotEmpty)
+        ? result[0]['barcode']
+        : null;
+    if (barcode is! String || barcode.isEmpty) {
+      return 'No badge ID is configured for your employee profile';
+    }
+    if (qrValue == null || qrValue.trim() != barcode.trim()) {
+      return 'Invalid QR code. Please scan your own badge code';
+    }
+    return null;
+  }
+
+  /// Attaches a selfie photo to the employee's latest attendance record.
+  /// Best effort: the punch itself has already succeeded.
+  Future<void> attachSelfie(Uint8List bytes) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final userId = prefs.getInt('userId') ?? 0;
+      final employee = await CompanySessionManager.callKwWithCompany({
         'model': 'hr.employee',
         'method': 'search_read',
         'args': [
@@ -390,19 +477,37 @@ class AttendanceDashboardService {
           'limit': 1,
         },
       });
-      if (employeeResult == null || employeeResult.isEmpty) {
-        return false;
-      }
-      data['employee_id'] = employeeResult[0]['id'];
-      await CompanySessionManager.callSystrayAttendance(
-        latitude: data['out_latitude'],
-        longitude: data['out_longitude'],
-      );
-
-      return true;
-    } catch (e) {
-      return false;
-    }
+      if (employee == null || employee.isEmpty) return;
+      final attendance = await CompanySessionManager.callKwWithCompany({
+        'model': 'hr.attendance',
+        'method': 'search_read',
+        'args': [],
+        'kwargs': {
+          'domain': [
+            ['employee_id', '=', employee[0]['id']],
+          ],
+          'fields': ['id'],
+          'order': 'id desc',
+          'limit': 1,
+        },
+      });
+      if (attendance == null || attendance.isEmpty) return;
+      final id = attendance[0]['id'];
+      await CompanySessionManager.callKwWithCompany({
+        'model': 'ir.attachment',
+        'method': 'create',
+        'args': [
+          {
+            'name': 'attendance_selfie_$id.jpg',
+            'datas': base64Encode(bytes),
+            'res_model': 'hr.attendance',
+            'res_id': id,
+            'mimetype': 'image/jpeg',
+          },
+        ],
+        'kwargs': {},
+      });
+    } catch (_) {}
   }
 
   /// Checks if the current user has an open attendance record (check_out = false)
@@ -489,7 +594,7 @@ class AttendanceDashboardService {
     final end = tomorrow.toIso8601String().split('.').first;
 
     List<String> fields;
-    if (majorVersion >= 19){
+    if (majorVersion >= 19) {
       fields = [
         'id',
         'check_in',

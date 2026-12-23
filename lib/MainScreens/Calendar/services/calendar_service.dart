@@ -41,17 +41,14 @@ class CalendarService {
   /// - Computes total worked hours (in decimal format)
   /// - Stores formatted check-in/out strings in the final daily data map
   void _addDailyAttendance(
-      String dateStr,
-      DateTime firstIn,
-      DateTime? lastOut,
-      Map<String, Map<String, dynamic>> dailyAttendance,
-      Map<String, Map<String, dynamic>> dailyData,
-      ) {
+    String dateStr,
+    DateTime firstIn,
+    DateTime? lastOut,
+    Map<String, Map<String, dynamic>> dailyAttendance,
+    Map<String, Map<String, dynamic>> dailyData,
+  ) {
     if (!dailyAttendance.containsKey(dateStr)) {
-      dailyAttendance[dateStr] = {
-        'first_in': firstIn,
-        'last_out': lastOut,
-      };
+      dailyAttendance[dateStr] = {'first_in': firstIn, 'last_out': lastOut};
     } else {
       final entry = dailyAttendance[dateStr]!;
 
@@ -65,22 +62,42 @@ class CalendarService {
       }
     }
 
+    // An overnight record split past the month's end (or a record on a day
+    // outside the requested month) has no slot in [dailyData]: skip it
+    // rather than crash the whole calendar.
+    if (!dailyData.containsKey(dateStr)) return;
+
     final entry = dailyAttendance[dateStr]!;
     final double workedHours = entry['last_out'] != null
         ? (entry['last_out'] as DateTime)
-        .difference(entry['first_in'] as DateTime)
-        .inMinutes /
-        60
+                  .difference(entry['first_in'] as DateTime)
+                  .inMinutes /
+              60
         : 0.0;
 
     dailyData[dateStr]!['type'] = 'attendance';
     dailyData[dateStr]!['data'] = {
-      'check_in': DateFormat('yyyy-MM-dd hh:mm a').format(entry['first_in'] as DateTime),
+      'check_in': DateFormat(
+        'yyyy-MM-dd hh:mm a',
+      ).format(entry['first_in'] as DateTime),
       'check_out': entry['last_out'] != null
-          ? DateFormat('yyyy-MM-dd hh:mm a').format(entry['last_out'] as DateTime)
+          ? DateFormat(
+              'yyyy-MM-dd hh:mm a',
+            ).format(entry['last_out'] as DateTime)
           : null,
       'worked_hours': workedHours,
     };
+  }
+
+  /// Runs a non-essential search_read; returns [] if the model/field is
+  /// unavailable or access is denied, so it can't break the whole calendar.
+  Future<List> _optionalSearchRead(Map<String, dynamic> payload) async {
+    try {
+      final r = await CompanySessionManager.callKwWithCompany(payload);
+      return r is List ? r : const [];
+    } catch (_) {
+      return const [];
+    }
   }
 
   /// Main method to fetch and aggregate all calendar data for a given month/year.
@@ -135,51 +152,61 @@ class CalendarService {
       'kwargs': {
         'fields': ['id'],
         'limit': 1,
+        'context': {'active_test': false},
       },
     });
 
-    if (employeeResult == null || employeeResult.isEmpty) {
+    if (employeeResult == null ||
+        employeeResult is! List ||
+        employeeResult.isEmpty) {
       throw Exception("No employee linked to this user");
     }
 
     final int employeeId = employeeResult[0]['id'];
 
-    final employeesResult = await CompanySessionManager.callKwWithCompany({
-      'model': 'hr.employee',
-      'method': 'search_read',
-      'args': [
-        [
-          ['id', '=', employeeId],
-        ],
-      ],
-      'kwargs': {
-        'fields': ['resource_calendar_id'],
-      },
-    }) as List;
+    final employeesResult =
+        await CompanySessionManager.callKwWithCompany({
+              'model': 'hr.employee',
+              'method': 'search_read',
+              'args': [
+                [
+                  ['id', '=', employeeId],
+                ],
+              ],
+              'kwargs': {
+                'fields': ['resource_calendar_id'],
+              },
+            })
+            as List;
 
-    if (employeesResult.isEmpty || employeesResult[0]['resource_calendar_id'] == false) {
-      throw Exception("Employee has no work schedule assigned");
-    }
-
-    final int calendarId = (employeesResult[0]['resource_calendar_id'] as List).first;
+    // A missing work schedule must not break the whole calendar; fall back
+    // to an empty schedule (days simply show as normal).
+    final dynamic calendarRaw = employeesResult.isNotEmpty
+        ? employeesResult[0]['resource_calendar_id']
+        : false;
+    final int? calendarId = (calendarRaw is List && calendarRaw.isNotEmpty)
+        ? calendarRaw.first as int
+        : null;
 
     // ────────────────────────────────────────────────────────────────
     // 3. Load work schedule (possibly multiple shifts per weekday)
     //    → keep earliest start & latest end per weekday
     // ────────────────────────────────────────────────────────────────
 
-    final resourceAttendances = await CompanySessionManager.callKwWithCompany({
-      'model': 'resource.calendar.attendance',
-      'method': 'search_read',
-      'args': [
-        [
-          ['calendar_id', '=', calendarId],
-        ],
-      ],
-      'kwargs': {
-        'fields': ['dayofweek', 'hour_from', 'hour_to'],
-      },
-    }) as List;
+    final List resourceAttendances = calendarId == null
+        ? []
+        : await _optionalSearchRead({
+            'model': 'resource.calendar.attendance',
+            'method': 'search_read',
+            'args': [
+              [
+                ['calendar_id', '=', calendarId],
+              ],
+            ],
+            'kwargs': {
+              'fields': ['dayofweek', 'hour_from', 'hour_to'],
+            },
+          });
 
     for (var att in resourceAttendances) {
       final int dayOfWeek = int.parse(att['dayofweek'].toString());
@@ -192,8 +219,12 @@ class CalendarService {
           'work_to': hourTo.toString(),
         };
       } else {
-        final double currentFrom = double.parse(workSchedule[dayOfWeek]!['work_from']!);
-        final double currentTo = double.parse(workSchedule[dayOfWeek]!['work_to']!);
+        final double currentFrom = double.parse(
+          workSchedule[dayOfWeek]!['work_from']!,
+        );
+        final double currentTo = double.parse(
+          workSchedule[dayOfWeek]!['work_to']!,
+        );
 
         workSchedule[dayOfWeek]!['work_from'] =
             (hourFrom < currentFrom ? hourFrom : currentFrom).toString();
@@ -218,38 +249,42 @@ class CalendarService {
       // ────────────────────────────────────────────────────────────────
       // 5. Fetch all relevant records
       // ────────────────────────────────────────────────────────────────
-      final attendances = await CompanySessionManager.callKwWithCompany({
-        'model': 'hr.attendance',
-        'method': 'search_read',
-        'args': [
-          [
-            ['employee_id', '=', employeeId],
-            ['check_in', '>=', '$firstDayStr 00:00:00'],
-            ['check_in', '<=', '$lastDayStr 23:59:59'],
-          ],
-        ],
-        'kwargs': {
-          'fields': ['check_in', 'check_out', 'worked_hours'],
-        },
-      }) as List;
+      final attendances =
+          await CompanySessionManager.callKwWithCompany({
+                'model': 'hr.attendance',
+                'method': 'search_read',
+                'args': [
+                  [
+                    ['employee_id', '=', employeeId],
+                    ['check_in', '>=', '$firstDayStr 00:00:00'],
+                    ['check_in', '<=', '$lastDayStr 23:59:59'],
+                  ],
+                ],
+                'kwargs': {
+                  'fields': ['check_in', 'check_out', 'worked_hours'],
+                },
+              })
+              as List;
 
-      final leaves = await CompanySessionManager.callKwWithCompany({
-        'model': 'hr.leave',
-        'method': 'search_read',
-        'args': [
-          [
-            ['employee_id', '=', employeeId],
-            ['state', '=', 'validate'],
-            ['date_from', '<=', '$lastDayStr 23:59:59'],
-            ['date_to', '>=', '$firstDayStr 00:00:00'],
-          ],
-        ],
-        'kwargs': {
-          'fields': ['name', 'date_from', 'date_to'],
-        },
-      }) as List;
+      final leaves =
+          await CompanySessionManager.callKwWithCompany({
+                'model': 'hr.leave',
+                'method': 'search_read',
+                'args': [
+                  [
+                    ['employee_id', '=', employeeId],
+                    ['state', '=', 'validate'],
+                    ['date_from', '<=', '$lastDayStr 23:59:59'],
+                    ['date_to', '>=', '$firstDayStr 00:00:00'],
+                  ],
+                ],
+                'kwargs': {
+                  'fields': ['name', 'date_from', 'date_to'],
+                },
+              })
+              as List;
 
-      final publicHolidays = await CompanySessionManager.callKwWithCompany({
+      final List publicHolidays = await _optionalSearchRead({
         'model': 'resource.calendar.leaves',
         'method': 'search_read',
         'args': [
@@ -262,9 +297,9 @@ class CalendarService {
         'kwargs': {
           'fields': ['name', 'date_from', 'date_to', 'holiday_id'],
         },
-      }) as List;
+      });
 
-      final mandatoryDays = await CompanySessionManager.callKwWithCompany({
+      final List mandatoryDays = await _optionalSearchRead({
         'model': 'hr.leave.mandatory.day',
         'method': 'search_read',
         'args': [
@@ -276,11 +311,13 @@ class CalendarService {
         'kwargs': {
           'fields': ['name', 'start_date', 'end_date'],
         },
-      }) as List;
+      });
 
-      for (var day = firstDay;
-      day.isBefore(lastDay.add(const Duration(days: 1)));
-      day = day.add(const Duration(days: 1))) {
+      for (
+        var day = firstDay;
+        day.isBefore(lastDay.add(const Duration(days: 1)));
+        day = day.add(const Duration(days: 1))
+      ) {
         final String dateStr = DateFormat('yyyy-MM-dd').format(day);
         final String dayName = DateFormat('EEE').format(day).toUpperCase();
         final String dateNum = day.day.toString();
@@ -300,14 +337,22 @@ class CalendarService {
         final checkInRaw = att['check_in'];
         if (checkInRaw == null || checkInRaw == false) continue;
 
-        final DateTime checkIn = DateTime.parse("${checkInRaw as String}Z").toLocal();
+        final DateTime checkIn = DateTime.parse(
+          "${checkInRaw as String}Z",
+        ).toLocal();
 
         final checkOutRaw = att['check_out'];
         DateTime? checkOut = (checkOutRaw != null && checkOutRaw != false)
             ? DateTime.parse("${checkOutRaw as String}Z").toLocal()
             : null;
 
-        final DateTime midnight = DateTime(checkIn.year, checkIn.month, checkIn.day, 24, 0);
+        final DateTime midnight = DateTime(
+          checkIn.year,
+          checkIn.month,
+          checkIn.day,
+          24,
+          0,
+        );
 
         if (checkOut != null && checkOut.isAfter(midnight)) {
           // Split overnight attendance into two days
@@ -348,9 +393,11 @@ class CalendarService {
         final from = DateTime.parse((fromRaw as String).substring(0, 10));
         final to = DateTime.parse((toRaw as String).substring(0, 10));
 
-        for (var d = from;
-        d.isBefore(to.add(const Duration(days: 1)));
-        d = d.add(const Duration(days: 1))) {
+        for (
+          var d = from;
+          d.isBefore(to.add(const Duration(days: 1)));
+          d = d.add(const Duration(days: 1))
+        ) {
           final dateStr = DateFormat('yyyy-MM-dd').format(d);
           if (dailyData.containsKey(dateStr)) {
             dailyData[dateStr]!['type'] = 'holiday';
@@ -371,9 +418,11 @@ class CalendarService {
         final from = DateTime.parse((fromRaw as String).substring(0, 10));
         final to = DateTime.parse((toRaw as String).substring(0, 10));
 
-        for (var d = from;
-        d.isBefore(to.add(const Duration(days: 1)));
-        d = d.add(const Duration(days: 1))) {
+        for (
+          var d = from;
+          d.isBefore(to.add(const Duration(days: 1)));
+          d = d.add(const Duration(days: 1))
+        ) {
           final dateStr = DateFormat('yyyy-MM-dd').format(d);
           if (dailyData.containsKey(dateStr)) {
             dailyData[dateStr]!['type'] = 'mandatory';
@@ -389,15 +438,19 @@ class CalendarService {
         final fromRaw = leave['date_from'];
         final toRaw = leave['date_to'];
         final dynamic rawName = leave['name'];
-        final String name = (rawName is String && rawName.isNotEmpty) ? rawName : 'On Leave';
+        final String name = (rawName is String && rawName.isNotEmpty)
+            ? rawName
+            : 'On Leave';
         if (fromRaw == null || toRaw == null) continue;
 
         final from = DateTime.parse(fromRaw as String);
         final to = DateTime.parse(toRaw as String);
 
-        for (var d = from;
-        d.isBefore(to.add(const Duration(days: 1)));
-        d = d.add(const Duration(days: 1))) {
+        for (
+          var d = from;
+          d.isBefore(to.add(const Duration(days: 1)));
+          d = d.add(const Duration(days: 1))
+        ) {
           final dateStr = DateFormat('yyyy-MM-dd').format(d);
           if (dailyData.containsKey(dateStr)) {
             dailyData[dateStr]!['type'] = 'leave';
@@ -409,9 +462,11 @@ class CalendarService {
       // ────────────────────────────────────────────────────────────────
       // 10. Prepare final sorted output (newest first)
       // ────────────────────────────────────────────────────────────────
-      final sortedKeys = dailyData.keys.toList()..sort((a, b) => b.compareTo(a));
-      final List<Map<String, dynamic>> attendanceData =
-      sortedKeys.map((key) => dailyData[key]!).toList();
+      final sortedKeys = dailyData.keys.toList()
+        ..sort((a, b) => b.compareTo(a));
+      final List<Map<String, dynamic>> attendanceData = sortedKeys
+          .map((key) => dailyData[key]!)
+          .toList();
 
       onDataLoaded({
         'attendance': attendanceData,

@@ -122,7 +122,7 @@ void main() {
       expect: () => [
         isA<CreateAttendanceSaving>(),
         isA<CreateAttendanceLoaded>().having(
-              (s) => s.errorMessage,
+          (s) => s.errorMessage,
           'errorMessage',
           "Cannot create new attendance for John Doe. Employee hasn't checked out yet.",
         ),

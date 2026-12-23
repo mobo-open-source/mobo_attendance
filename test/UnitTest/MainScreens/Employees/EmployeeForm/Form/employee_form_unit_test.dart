@@ -4,6 +4,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:mobo_attendance/MainScreens/Employees/EmployeeForm/Form/bloc/employee_form_bloc.dart';
 import 'package:mobo_attendance/MainScreens/Employees/EmployeeForm/Form/services/employee_form_service.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class MockEmployeeFormService extends Mock implements EmployeeFormService {}
 
@@ -11,6 +12,7 @@ void main() {
   late MockEmployeeFormService mockEmployeeFormService;
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     mockEmployeeFormService = MockEmployeeFormService();
   });
 

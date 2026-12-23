@@ -8,12 +8,7 @@ import '../../core/navigation/global_keys.dart';
 
 /// Defines supported snackbar visual categories.
 /// Used to decide icon, color and semantic meaning.
-enum SnackbarType {
-  info,
-  success,
-  warning,
-  error,
-}
+enum SnackbarType { info, success, warning, error }
 
 /// Centralized helper for showing styled, translated snackbars.
 ///
@@ -43,7 +38,8 @@ class CustomSnackbar {
 
     void tryShow() {
       try {
-        final ScaffoldMessengerState? messenger = scaffoldMessengerKey.currentState;
+        final ScaffoldMessengerState? messenger =
+            scaffoldMessengerKey.currentState;
         if (messenger == null || !messenger.mounted) {
           return;
         }
@@ -60,9 +56,16 @@ class CustomSnackbar {
           themeCtx = null;
         }
 
-        _showWithMessenger(messenger, themeCtx, context, title, message, type, duration);
-      } catch (e) {
-      }
+        _showWithMessenger(
+          messenger,
+          themeCtx,
+          context,
+          title,
+          message,
+          type,
+          duration,
+        );
+      } catch (e) {}
     }
 
     WidgetsBinding.instance.addPostFrameCallback((_) => tryShow());
@@ -71,14 +74,14 @@ class CustomSnackbar {
   /// Internal renderer that builds and displays snackbar UI.
   /// Handles translation, theme detection and safe messenger usage.
   static Future<void> _showWithMessenger(
-      ScaffoldMessengerState messenger,
-      BuildContext? themeContext,
-      BuildContext context,
-      String title,
-      String message,
-      SnackbarType type,
-      Duration duration,
-      ) async{
+    ScaffoldMessengerState messenger,
+    BuildContext? themeContext,
+    BuildContext context,
+    String title,
+    String message,
+    SnackbarType type,
+    Duration duration,
+  ) async {
     try {
       final ts = context.read<LanguageProvider>();
 
@@ -102,9 +105,8 @@ class CustomSnackbar {
 
       try {
         messenger.hideCurrentSnackBar();
-      } catch (e) {
-      }
-      final liveTitle   = await ts.translate(title);
+      } catch (e) {}
+      final liveTitle = await ts.translate(title);
       final liveMessage = await ts.translate(message);
       try {
         messenger.showSnackBar(
@@ -117,11 +119,7 @@ class CustomSnackbar {
                     color: colors.iconBackgroundColor,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(
-                    colors.icon,
-                    size: 16,
-                    color: colors.iconColor,
-                  ),
+                  child: Icon(colors.icon, size: 16, color: colors.iconColor),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -159,10 +157,8 @@ class CustomSnackbar {
             elevation: 8,
           ),
         );
-      } catch (e) {
-      }
-    } catch (e) {
-    }
+      } catch (e) {}
+    } catch (e) {}
   }
 
   /// Returns color + icon styling based on snackbar type and theme mode.
@@ -173,28 +169,36 @@ class CustomSnackbar {
           icon: Icons.info_outline,
           iconColor: Colors.blue[300]!,
           iconBackgroundColor: Colors.blue.withOpacity(0.2),
-          backgroundColor: isDark ? AppColors.infoBackgroundDark :  AppColors.infoBackgroundLight,
+          backgroundColor: isDark
+              ? AppColors.infoBackgroundDark
+              : AppColors.infoBackgroundLight,
         );
       case SnackbarType.success:
         return _SnackbarColors(
           icon: Icons.check_circle_outline,
           iconColor: Colors.green[300]!,
           iconBackgroundColor: Colors.green.withOpacity(0.2),
-          backgroundColor: isDark ? AppColors.successBackgroundDark : AppColors.successBackgroundLight,
+          backgroundColor: isDark
+              ? AppColors.successBackgroundDark
+              : AppColors.successBackgroundLight,
         );
       case SnackbarType.warning:
         return _SnackbarColors(
           icon: Icons.warning_outlined,
           iconColor: Colors.orange[300]!,
           iconBackgroundColor: Colors.orange.withOpacity(0.2),
-          backgroundColor: isDark ? AppColors.warningBackgroundDark : AppColors.warningBackgroundLight,
+          backgroundColor: isDark
+              ? AppColors.warningBackgroundDark
+              : AppColors.warningBackgroundLight,
         );
       case SnackbarType.error:
         return _SnackbarColors(
           icon: Icons.error_outline,
           iconColor: Colors.red[300]!,
           iconBackgroundColor: Colors.red.withOpacity(0.2),
-          backgroundColor: isDark ? AppColors.errorBackgroundDark : AppColors.errorBackgroundLight,
+          backgroundColor: isDark
+              ? AppColors.errorBackgroundDark
+              : AppColors.errorBackgroundLight,
         );
     }
   }
@@ -255,4 +259,3 @@ class _SnackbarColors {
     required this.backgroundColor,
   });
 }
-

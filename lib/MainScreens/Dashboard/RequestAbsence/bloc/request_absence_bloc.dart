@@ -20,8 +20,8 @@ class RequestAbsenceBloc
   late RequestAbsenceService _service;
 
   RequestAbsenceBloc({RequestAbsenceService? service})
-      : _service = service ?? RequestAbsenceService(),
-        super(const RequestAbsenceState()) {
+    : _service = service ?? RequestAbsenceService(),
+      super(const RequestAbsenceState()) {
     on<InitializeRequestAbsence>(_onInitialize);
     on<SelectLeaveType>(_onSelectLeaveType);
     on<UpdateDateFrom>(_onUpdateDateFrom);
@@ -47,7 +47,13 @@ class RequestAbsenceBloc
   ) async {
     emit(state.copyWith(isLoading: true));
 
-    await _service.initializeClient();
+    try {
+      await _service.initializeClient();
+    } catch (e) {
+      emit(state.copyWith(isLoading: false));
+      return;
+    }
+
     final leaveTypes = await _service.loadLeaveType();
     final employees = await _service.loadEmployees();
     final currentEmployeeId = await _service.loadCurrentEmployeeId();
@@ -62,9 +68,7 @@ class RequestAbsenceBloc
         leaveTypes: leaveTypes,
         employees: employees,
         selectedEmployeeId: currentEmployeeId,
-        selectedEmployeeIds: currentEmployeeId != null && currentEmployeeId > 0
-            ? [currentEmployeeId]
-            : [],
+        selectedEmployeeIds: currentEmployeeId > 0 ? [currentEmployeeId] : [],
         dateFrom: todayStr,
         dateTo: todayStr,
       ),
@@ -250,11 +254,15 @@ class RequestAbsenceBloc
     SubmitLeaveRequest event,
     Emitter<RequestAbsenceState> emit,
   ) async {
-
     emit(state.copyWith(isSaving: true, errorMessage: null));
 
     if (state.selectedHolidayStatusId == null) {
-      emit(state.copyWith(errorMessage: "Please select a Time Off Type",isSaving:false));
+      emit(
+        state.copyWith(
+          errorMessage: "Please select a Time Off Type",
+          isSaving: false,
+        ),
+      );
       return;
     }
 
@@ -306,14 +314,16 @@ class RequestAbsenceBloc
 
       // Small delay for success feedback, then reset form
       await Future.delayed(const Duration(milliseconds: 300));
-      emit(RequestAbsenceState().copyWith(
-        leaveTypes: preservedLeaveTypes,
-        employees: preservedEmployees,
-        selectedEmployeeId: preservedEmployeeId,
-        selectedEmployeeIds: preservedEmployeeIds,
-        dateFrom: todayStr,
-        dateTo: todayStr,
-      ));
+      emit(
+        RequestAbsenceState().copyWith(
+          leaveTypes: preservedLeaveTypes,
+          employees: preservedEmployees,
+          selectedEmployeeId: preservedEmployeeId,
+          selectedEmployeeIds: preservedEmployeeIds,
+          dateFrom: todayStr,
+          dateTo: todayStr,
+        ),
+      );
       ReviewService().trackSignificantEvent();
     } else {
       emit(
@@ -331,10 +341,7 @@ class RequestAbsenceBloc
 
   /// Resets the form to initial state (today's date, current employee selected)
   /// while preserving loaded leave types and employees.
-  void _onReset(
-      ResetRequestAbsence event,
-      Emitter<RequestAbsenceState> emit,
-      ) {
+  void _onReset(ResetRequestAbsence event, Emitter<RequestAbsenceState> emit) {
     final preservedLeaveTypes = state.leaveTypes;
     final preservedEmployees = state.employees;
     final preservedEmployeeId = state.selectedEmployeeId;
@@ -343,13 +350,15 @@ class RequestAbsenceBloc
     final todayStr =
         "${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}";
 
-    emit(RequestAbsenceState(
-      leaveTypes: preservedLeaveTypes,
-      employees: preservedEmployees,
-      selectedEmployeeId: preservedEmployeeId,
-      selectedEmployeeIds: preservedEmployeeIds,
-      dateFrom: todayStr,
-      dateTo: todayStr,
-    ));
+    emit(
+      RequestAbsenceState(
+        leaveTypes: preservedLeaveTypes,
+        employees: preservedEmployees,
+        selectedEmployeeId: preservedEmployeeId,
+        selectedEmployeeIds: preservedEmployeeIds,
+        dateFrom: todayStr,
+        dateTo: todayStr,
+      ),
+    );
   }
 }

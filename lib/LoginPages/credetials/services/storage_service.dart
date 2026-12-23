@@ -1,3 +1,4 @@
+import '../../../CommonWidgets/core/security/secure_storage_service.dart';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,7 +16,6 @@ import '../../login/models/session_model.dart';
 ///
 /// All data is persisted locally on the device.
 class StorageService {
-
   /// Saves the current user session details to local storage.
   ///
   /// Stores user-related information such as:
@@ -32,7 +32,7 @@ class StorageService {
     await prefs.setString('userName', session.userName ?? '');
     await prefs.setString('userLogin', session.userLogin ?? '');
     await prefs.setInt('userId', session.userId ?? 0);
-    await prefs.setString('sessionId', session.sessionId);
+    await SessionSecureStorage.setSessionId(session.sessionId);
     await prefs.setString('serverVersion', session.serverVersion ?? '');
     await prefs.setString('userLang', session.userLang ?? '');
     await prefs.setInt('partnerId', session.partnerId ?? 0);
@@ -113,10 +113,12 @@ class StorageService {
     final prefs = await SharedPreferences.getInstance();
     final accounts = await getAccounts();
 
-    accounts.removeWhere((a) =>
-    a['userLogin'] == account['userLogin'] &&
-        a['url'] == account['url'] &&
-        a['database'] == account['database']);
+    accounts.removeWhere(
+      (a) =>
+          a['userLogin'] == account['userLogin'] &&
+          a['url'] == account['url'] &&
+          a['database'] == account['database'],
+    );
 
     if (!account.containsKey('image')) {
       account['image'] = '';
@@ -124,7 +126,7 @@ class StorageService {
 
     accounts.add(account);
 
-    await prefs.setString(_accountsKey, jsonEncode(accounts));
+    await _persistAccounts(prefs, accounts);
   }
 
   /// Retrieves all saved logged-in accounts from local storage.
@@ -136,8 +138,25 @@ class StorageService {
     final prefs = await SharedPreferences.getInstance();
     final accountsJson = prefs.getString(_accountsKey);
     if (accountsJson == null) return [];
-    final decoded = jsonDecode(accountsJson) as List<dynamic>;
-    return decoded.cast<Map<String, dynamic>>();
+    final decoded = (jsonDecode(accountsJson) as List<dynamic>)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    final migrated = await SessionSecureStorage.attachAccountSessions(decoded);
+    if (migrated) await _persistAccounts(prefs, decoded);
+    return decoded;
+  }
+
+  /// Writes the accounts list without their session IDs, which are kept in
+  /// secure storage.
+  Future<void> _persistAccounts(
+    SharedPreferences prefs,
+    List<Map<String, dynamic>> accounts,
+  ) async {
+    final stripped = <Map<String, dynamic>>[];
+    for (final account in accounts) {
+      stripped.add(await SessionSecureStorage.detachAccountSession(account));
+    }
+    await prefs.setString(_accountsKey, jsonEncode(stripped));
   }
 
   /// Clears all saved logged-in accounts from local storage.
@@ -145,6 +164,13 @@ class StorageService {
   /// Removes the stored accounts JSON completely.
   Future<void> clearAccounts() async {
     final prefs = await SharedPreferences.getInstance();
+    for (final a in await getAccounts()) {
+      await SessionSecureStorage.removeAccountSession(
+        url: a['url']?.toString(),
+        database: a['database']?.toString(),
+        login: a['userLogin']?.toString(),
+      );
+    }
     await prefs.remove(_accountsKey);
   }
 
@@ -158,13 +184,20 @@ class StorageService {
     final prefs = await SharedPreferences.getInstance();
     final accounts = await getAccounts();
 
-    accounts.removeWhere((a) =>
-    a['userLogin'] == userLogin &&
-    a['userName'] == userName &&
-    a['userId'] == userId &&
-        a['url'] == url &&
-        a['database'] == database);
+    accounts.removeWhere(
+      (a) =>
+          a['userLogin'] == userLogin &&
+          a['userName'] == userName &&
+          a['userId'] == userId &&
+          a['url'] == url &&
+          a['database'] == database,
+    );
 
-    await prefs.setString(_accountsKey, jsonEncode(accounts));
+    await SessionSecureStorage.removeAccountSession(
+      url: url,
+      database: database,
+      login: userLogin,
+    );
+    await _persistAccounts(prefs, accounts);
   }
 }

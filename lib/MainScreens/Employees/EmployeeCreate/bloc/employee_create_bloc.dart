@@ -28,8 +28,8 @@ class EmployeeCreateBloc
   late EmployeeCreateService _service;
 
   EmployeeCreateBloc({EmployeeCreateService? service})
-      : _service = service ?? EmployeeCreateService(),
-        super(EmployeeCreateState(dropdownFocusNode: FocusNode())) {
+    : _service = service ?? EmployeeCreateService(),
+      super(EmployeeCreateState(dropdownFocusNode: FocusNode())) {
     on<InitializeCreateEmployee>(_onInitialize);
     on<UpdateName>(_onUpdateName);
     on<UpdateWorkEmail>(_onUpdateWorkEmail);
@@ -148,17 +148,14 @@ class EmployeeCreateBloc
       emit(
         state.copyWith(
           isLoading: false,
-          errorMessage: "Failed to load data: $e",
+          errorMessage: "Failed to load data. Please try again.",
         ),
       );
     }
   }
 
   /// Resets the form to initial empty/default state while preserving loaded dropdown lists.
-  void _onResetForm(
-      ResetForm event,
-      Emitter<EmployeeCreateState> emit,
-      ) {
+  void _onResetForm(ResetForm event, Emitter<EmployeeCreateState> emit) {
     emit(
       EmployeeCreateState(
         dropdownFocusNode: FocusNode(),
@@ -730,11 +727,29 @@ class EmployeeCreateBloc
             : state.workPermitExpire.trim(),
         'address_id': state.addressId ?? false,
         'work_location_id': state.workLocationId ?? false,
-        'resource_calendar_id': state.workingHoursId ?? false,
-        'tz': state.timezone ?? false,
       };
 
       // Version-specific field name adjustments
+      // Only send working hours when chosen; sending false overrides Odoo's
+      // company default, and Odoo 20 requires resource_calendar_id.
+      if (state.timezone != null) {
+        data['tz'] = state.timezone!;
+      }
+      if (state.workingHoursId != null) {
+        data['resource_calendar_id'] = state.workingHoursId!;
+      }
+
+      if (majorVersion >= 20) {
+        // Odoo 20: `employee_type` selection became `employee_type_id`
+        // (hr.employee.type), and these fields were removed from hr.employee.
+        data.remove('employee_type');
+        data.remove('private_car_plate');
+        data.remove('ssnid');
+        data.remove('study_school');
+        final typeId = await _service.findEmployeeTypeId(state.employeeType);
+        if (typeId != null) data['employee_type_id'] = typeId;
+      }
+
       if (majorVersion >= 19) {
         data['primary_bank_account_id'] = state.privateBankId ?? false;
         data['sex'] = state.gender ?? false;
@@ -786,7 +801,6 @@ class EmployeeCreateBloc
           ),
         );
         ReviewService().trackSignificantEvent();
-
       } else {
         String errorMsg = "Failed to create employee";
 
@@ -801,7 +815,12 @@ class EmployeeCreateBloc
         emit(state.copyWith(errorMessage: errorMsg, isSaving: false));
       }
     } catch (e) {
-      emit(state.copyWith(errorMessage: "Something went wrong, please try again later", isSaving: false));
+      emit(
+        state.copyWith(
+          errorMessage: "Something went wrong, please try again later",
+          isSaving: false,
+        ),
+      );
     }
   }
 }

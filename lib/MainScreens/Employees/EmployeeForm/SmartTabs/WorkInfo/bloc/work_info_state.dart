@@ -105,13 +105,10 @@ class WorkInfoState {
       selectedExpenseId: isExpense
           ? null
           : selectedExpenseId ?? this.selectedExpenseId,
-      selectedWorkingHoursId:
-      isWorkHour
+      selectedWorkingHoursId: isWorkHour
           ? null
           : selectedWorkingHoursId ?? this.selectedWorkingHoursId,
-      selectedTzId: isTz
-          ? null
-          : selectedTzId ?? this.selectedTzId,
+      selectedTzId: isTz ? null : selectedTzId ?? this.selectedTzId,
       errorMessage: errorMessage,
       warningMessage: warningMessage,
       successMessage: successMessage,

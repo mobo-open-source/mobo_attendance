@@ -186,15 +186,13 @@ class AttendanceFormBloc
       final data = {
         'employee_id': event.employeeId,
         'check_in':
-            (event.checkIn == null ||
-                event.checkIn == 'false' ||
+            (event.checkIn == 'false' ||
                 event.checkIn == false ||
                 event.checkIn.isEmpty)
             ? null
             : toOdooUtc(event.checkIn),
         'check_out':
-            (event.checkOut == null ||
-                event.checkOut == 'false' ||
+            (event.checkOut == 'false' ||
                 event.checkOut == false ||
                 event.checkOut.isEmpty)
             ? null

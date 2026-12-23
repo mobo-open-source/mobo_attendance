@@ -11,8 +11,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../CommonWidgets/core/language/translate_widget.dart';
 import '../../../../CommonWidgets/core/providers/language_provider.dart';
-import '../../../../CommonWidgets/core/providers/motion_provider.dart';
 import '../../../../CommonWidgets/globals.dart';
+import '../../../../CommonWidgets/shared/widgets/card_heading_divider.dart';
 import '../../../../CommonWidgets/shared/widgets/snackbar.dart';
 import '../../../../Rating/review_service.dart';
 import '../../../AppBars/pages/common_app_bar.dart';
@@ -46,6 +46,7 @@ class AttendanceFormPage extends StatefulWidget {
 class _AttendanceFormPageState extends State<AttendanceFormPage> {
   late TextEditingController checkInController;
   late TextEditingController checkOutController;
+
   /// Maps Latin digits to native digits for supported locales.
   final Map<String, Map<String, String>> _digitMaps = {
     'ar': {
@@ -175,10 +176,10 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
         return true;
       },
       child: Scaffold(
-        backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+        backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
         appBar: AppBar(
           elevation: 0,
-          backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+          backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
           surfaceTintColor: Colors.transparent,
           leading: IconButton(
             icon: Icon(
@@ -229,7 +230,9 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                               employeeId: state.selectedEmployeeId!,
                               employeeImage: state.imageUrl ?? '',
                               employeeJob: safeText(state.record?['job']),
-                              employeeEmail: safeText(state.record?['work_email']),
+                              employeeEmail: safeText(
+                                state.record?['work_email'],
+                              ),
                               employees: state.employees ?? [],
                               employeeName: employeeName,
                               checkIn: parseCheckIn(
@@ -336,11 +339,10 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                           loadedState.imageUrl,
                                           isDark,
                                           name:
-                                              record?['employee_id'] is List &&
-                                                  record?['employee_id']
-                                                          .length >
+                                              record['employee_id'] is List &&
+                                                  record['employee_id'].length >
                                                       1
-                                              ? record!['employee_id'][1]
+                                              ? record['employee_id'][1]
                                               : 'N/A',
                                         ),
                                       ),
@@ -351,19 +353,19 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              record?['employee_id'] is List &&
-                                                      record?['employee_id']
+                                              record['employee_id'] is List &&
+                                                      record['employee_id']
                                                               .length >
                                                           1
-                                                  ? record!['employee_id'][1]
+                                                  ? record['employee_id'][1]
                                                   : 'N/A',
                                               style: TextStyle(
                                                 fontSize:
-                                                    record!['employee_id'][1]
+                                                    record['employee_id'][1]
                                                             .length >
                                                         20
                                                     ? 20
-                                                    : (record!['employee_id'][1]
+                                                    : (record['employee_id'][1]
                                                                   .length >
                                                               15
                                                           ? 22
@@ -396,9 +398,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                                     const SizedBox(width: 4),
                                                     Expanded(
                                                       child: Text(
-                                                        safeText(
-                                                          record?['job'],
-                                                        ),
+                                                        safeText(record['job']),
                                                         style: TextStyle(
                                                           fontSize: 12,
                                                           color: isDark
@@ -425,7 +425,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                                     Expanded(
                                                       child: Text(
                                                         safeText(
-                                                          record?['work_email'],
+                                                          record['work_email'],
                                                         ),
                                                         style: TextStyle(
                                                           fontSize: 12,
@@ -575,7 +575,6 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                         ),
                                       ],
                                     ),
-
                                   ],
                                 ),
                               ],
@@ -583,7 +582,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                           ),
                         ),
 
-                        if (record != null && record.isNotEmpty)...[
+                        if (record != null && record.isNotEmpty) ...[
                           Container(
                             margin: const EdgeInsets.only(bottom: 24),
                             decoration: BoxDecoration(
@@ -602,8 +601,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                             child: Padding(
                               padding: const EdgeInsets.all(18.0),
                               child: Column(
-                                crossAxisAlignment:
-                                CrossAxisAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   tr(
                                     "Check In",
@@ -615,10 +613,12 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                           : const Color(0xFF1A1A1A),
                                     ),
                                   ),
+                                  const SizedBox(height: 18),
+                                  CardHeadingDivider(isDark: isDark, inset: 18),
                                   const SizedBox(height: 20),
                                   Row(
                                     mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
                                       tr(
                                         "Mode",
@@ -647,7 +647,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                   SizedBox(height: 12),
                                   Row(
                                     mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
                                       tr(
                                         "IP Address",
@@ -674,7 +674,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                   SizedBox(height: 12),
                                   Row(
                                     mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
                                       tr(
                                         "Browser",
@@ -701,7 +701,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                   SizedBox(height: 12),
                                   Row(
                                     mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                                        MainAxisAlignment.spaceBetween,
                                     children: [
                                       tr(
                                         "Localisation",
@@ -730,7 +730,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                     SizedBox(height: 12),
                                     Row(
                                       mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
                                         tr(
                                           "GPS Coordinates",
@@ -757,14 +757,14 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                     SizedBox(height: 12),
                                     Row(
                                       mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
                                         Text(""),
                                         Row(
                                           children: [
                                             InkWell(
                                               borderRadius:
-                                              BorderRadius.circular(8),
+                                                  BorderRadius.circular(8),
                                               onTap: () {
                                                 openMapFromLatLng(
                                                   record['in_latitude'],
@@ -777,28 +777,20 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                                     HugeIcons
                                                         .strokeRoundedMapPinpoint02,
                                                     size: 16,
-                                                    color: isDark
-                                                        ? Colors.white60
-                                                        : AppStyle
-                                                        .primaryColor,
+                                                    color:
+                                                        AppStyle.primaryColor,
                                                   ),
-                                                  const SizedBox(
-                                                    width: 6,
-                                                  ),
+                                                  const SizedBox(width: 6),
                                                   tr(
                                                     "View in Map",
                                                     style: TextStyle(
-                                                      color: isDark
-                                                          ? Colors.white
-                                                          : AppStyle
-                                                          .primaryColor,
+                                                      color:
+                                                          AppStyle.primaryColor,
                                                       fontWeight:
-                                                      FontWeight
-                                                          .normal,
+                                                          FontWeight.normal,
                                                       fontSize: 14,
                                                     ),
-                                                    textAlign:
-                                                    TextAlign.end,
+                                                    textAlign: TextAlign.end,
                                                   ),
                                                 ],
                                               ),
@@ -832,8 +824,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                               child: Padding(
                                 padding: const EdgeInsets.all(18.0),
                                 child: Column(
-                                  crossAxisAlignment:
-                                  CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     tr(
                                       "Check Out",
@@ -845,11 +836,15 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                             : const Color(0xFF1A1A1A),
                                       ),
                                     ),
+                                    const SizedBox(height: 18),
+                                    CardHeadingDivider(
+                                      isDark: isDark,
+                                      inset: 18,
+                                    ),
                                     const SizedBox(height: 20),
                                     Row(
                                       mainAxisAlignment:
-                                      MainAxisAlignment
-                                          .spaceBetween,
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
                                         tr(
                                           "Mode",
@@ -868,8 +863,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                             color: isDark
                                                 ? Colors.white
                                                 : Colors.black,
-                                            fontWeight:
-                                            FontWeight.normal,
+                                            fontWeight: FontWeight.normal,
                                             fontSize: 14,
                                           ),
                                           textAlign: TextAlign.end,
@@ -879,8 +873,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                     SizedBox(height: 12),
                                     Row(
                                       mainAxisAlignment:
-                                      MainAxisAlignment
-                                          .spaceBetween,
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
                                         tr(
                                           "IP Address",
@@ -892,15 +885,12 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                           ),
                                         ),
                                         Text(
-                                          safeText(
-                                            record['out_ip_address'],
-                                          ),
+                                          safeText(record['out_ip_address']),
                                           style: TextStyle(
                                             color: isDark
                                                 ? Colors.white
                                                 : Colors.black,
-                                            fontWeight:
-                                            FontWeight.normal,
+                                            fontWeight: FontWeight.normal,
                                             fontSize: 14,
                                           ),
                                           textAlign: TextAlign.end,
@@ -910,8 +900,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                     SizedBox(height: 12),
                                     Row(
                                       mainAxisAlignment:
-                                      MainAxisAlignment
-                                          .spaceBetween,
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
                                         tr(
                                           "Browser",
@@ -923,15 +912,12 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                           ),
                                         ),
                                         Text(
-                                          safeText(
-                                            record['out_browser'],
-                                          ),
+                                          safeText(record['out_browser']),
                                           style: TextStyle(
                                             color: isDark
                                                 ? Colors.white
                                                 : Colors.black,
-                                            fontWeight:
-                                            FontWeight.normal,
+                                            fontWeight: FontWeight.normal,
                                             fontSize: 14,
                                           ),
                                           textAlign: TextAlign.end,
@@ -941,8 +927,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                     SizedBox(height: 12),
                                     Row(
                                       mainAxisAlignment:
-                                      MainAxisAlignment
-                                          .spaceBetween,
+                                          MainAxisAlignment.spaceBetween,
                                       children: [
                                         tr(
                                           "Localisation",
@@ -954,30 +939,24 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                           ),
                                         ),
                                         Text(
-                                          safeText(
-                                            record['out_country_name'],
-                                          ),
+                                          safeText(record['out_country_name']),
                                           style: TextStyle(
                                             color: isDark
                                                 ? Colors.white
                                                 : Colors.black,
-                                            fontWeight:
-                                            FontWeight.normal,
+                                            fontWeight: FontWeight.normal,
                                             fontSize: 14,
                                           ),
                                           textAlign: TextAlign.end,
                                         ),
                                       ],
                                     ),
-                                    if (record['out_latitude'] !=
-                                        null &&
-                                        record['out_longitude'] !=
-                                            null) ...[
+                                    if (record['out_latitude'] != null &&
+                                        record['out_longitude'] != null) ...[
                                       SizedBox(height: 12),
                                       Row(
                                         mainAxisAlignment:
-                                        MainAxisAlignment
-                                            .spaceBetween,
+                                            MainAxisAlignment.spaceBetween,
                                         children: [
                                           tr(
                                             "GPS Coordinates",
@@ -985,8 +964,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                               color: isDark
                                                   ? Colors.grey[400]
                                                   : Colors.grey[600],
-                                              fontWeight:
-                                              FontWeight.w500,
+                                              fontWeight: FontWeight.w500,
                                             ),
                                           ),
                                           Text(
@@ -1005,17 +983,14 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                       SizedBox(height: 12),
                                       Row(
                                         mainAxisAlignment:
-                                        MainAxisAlignment
-                                            .spaceBetween,
+                                            MainAxisAlignment.spaceBetween,
                                         children: [
                                           Text(""),
                                           Row(
                                             children: [
                                               InkWell(
                                                 borderRadius:
-                                                BorderRadius.circular(
-                                                  8,
-                                                ),
+                                                    BorderRadius.circular(8),
                                                 onTap: () {
                                                   openMapFromLatLng(
                                                     record['out_latitude'],
@@ -1028,31 +1003,20 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                                       HugeIcons
                                                           .strokeRoundedMapPinpoint02,
                                                       size: 16,
-                                                      color: isDark
-                                                          ? Colors
-                                                          .white60
-                                                          : AppStyle
-                                                          .primaryColor,
+                                                      color:
+                                                          AppStyle.primaryColor,
                                                     ),
-                                                    const SizedBox(
-                                                      width: 6,
-                                                    ),
+                                                    const SizedBox(width: 6),
                                                     tr(
                                                       "View in Map",
                                                       style: TextStyle(
-                                                        color: isDark
-                                                            ? Colors
-                                                            .white
-                                                            : AppStyle
+                                                        color: AppStyle
                                                             .primaryColor,
                                                         fontWeight:
-                                                        FontWeight
-                                                            .normal,
+                                                            FontWeight.normal,
                                                         fontSize: 14,
                                                       ),
-                                                      textAlign:
-                                                      TextAlign
-                                                          .end,
+                                                      textAlign: TextAlign.end,
                                                     ),
                                                   ],
                                                 ),
@@ -1065,9 +1029,8 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                                   ],
                                 ),
                               ),
-                            )
-                        ]
-                        else
+                            ),
+                        ] else
                           Center(
                             child: tr(
                               "No attendance records found.",
@@ -1084,7 +1047,9 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
                 if (loadedState.isSaving)
                   Center(
                     child: LoadingAnimationWidget.fourRotatingDots(
-                      color: isDark ? Colors.white : AppStyle.primaryColor,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white
+                          : AppStyle.primaryColor,
                       size: 60,
                     ),
                   ),
@@ -1112,8 +1077,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
     final Uri mapUrl = Uri.parse(
       'https://www.google.com/maps/search/?api=1&query=$latitude,$longitude',
     );
-    if (!await launchUrl(mapUrl, mode: LaunchMode.externalApplication)) {
-    }
+    if (!await launchUrl(mapUrl, mode: LaunchMode.externalApplication)) {}
   }
 
   /// Builds an employee image widget, either from a base64 string or placeholder.
@@ -1145,9 +1109,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
       height: 70,
       width: 70,
       decoration: BoxDecoration(
-        color: isDark
-            ? Colors.white.withOpacity(0.2)
-            : AppStyle.primaryColor.withOpacity(0.2),
+        color: AppStyle.primaryColor.withOpacity(0.2),
         borderRadius: BorderRadius.circular(27.5),
       ),
       alignment: Alignment.center,
@@ -1157,7 +1119,7 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
               style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
-                color: isDark ? Colors.white : AppStyle.primaryColor,
+                color: AppStyle.primaryColor,
               ),
             )
           : const Icon(Icons.person, size: 30, color: AppStyle.primaryColor),
@@ -1188,7 +1150,6 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
           .first;
       final format = DateFormat('dd MMM yyyy، HH:mm', locale);
       return localeNumber(format.format(date), locale);
-
     } catch (e) {
       return "N/A";
     }
@@ -1217,7 +1178,6 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
 
   /// Handles back navigation and triggers reloading of attendance list.
   void _handleBackNavigation(BuildContext context) {
-    final motionProvider = Provider.of<MotionProvider>(context, listen: false);
     final listBloc = context.read<AttendanceListBloc>();
     listBloc.add(const LoadAttendance(page: 0));
 
@@ -1226,14 +1186,9 @@ class _AttendanceFormPageState extends State<AttendanceFormPage> {
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) =>
             const CommonAppBar(initialIndex: 2),
-        transitionDuration: motionProvider.reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 300),
-        reverseTransitionDuration: motionProvider.reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 300),
+        transitionDuration: const Duration(milliseconds: 300),
+        reverseTransitionDuration: const Duration(milliseconds: 300),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          if (motionProvider.reduceMotion) return child;
           return FadeTransition(opacity: animation, child: child);
         },
       ),

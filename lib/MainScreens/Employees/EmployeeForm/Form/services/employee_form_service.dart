@@ -115,18 +115,20 @@ class EmployeeFormService {
     Future<bool> hasGroup(String groupExtId) async {
       if (majorVersion >= 18) {
         return await CompanySessionManager.callKwWithCompany({
-          'model': 'res.users',
-          'method': 'has_group',
-          'args': [userId, groupExtId],
-          'kwargs': {},
-        }) == true;
+              'model': 'res.users',
+              'method': 'has_group',
+              'args': [userId, groupExtId],
+              'kwargs': {},
+            }) ==
+            true;
       } else {
         return await CompanySessionManager.callKwWithCompany({
-          'model': 'res.users',
-          'method': 'has_group',
-          'args': [groupExtId],
-          'kwargs': {},
-        }) == true;
+              'model': 'res.users',
+              'method': 'has_group',
+              'args': [groupExtId],
+              'kwargs': {},
+            }) ==
+            true;
       }
     }
 
@@ -418,8 +420,12 @@ class EmployeeFormService {
       });
       return {'success': result == true, 'error': null};
     } on OdooException catch (e) {
-      final msg = extractOdooError(e);
-      return {'success': false, 'error': msg ?? 'Something went wrong, Please try again later'};
+      // Drop the stray trailing "}" / whitespace left over from the raw error.
+      final msg = extractOdooError(e)?.replaceAll(RegExp(r'[\s}\]]+$'), '');
+      return {
+        'success': false,
+        'error': msg ?? 'Something went wrong, Please try again later',
+      };
     } catch (e) {
       return {
         'success': false,
@@ -524,7 +530,17 @@ class EmployeeFormService {
         'employee_skill_ids',
       ];
       if (canSeeExtraFields) {
-        safeFields.addAll(['image_1920', 'employee_type', 'barcode', 'pin']);
+        final prefs = await SharedPreferences.getInstance();
+        final major = parseMajorVersion(
+          prefs.getString('serverVersion') ?? '0',
+        );
+        // Odoo 20 removed `employee_type` (now `employee_type_id`)
+        safeFields.addAll([
+          'image_1920',
+          if (major < 20) 'employee_type',
+          'barcode',
+          'pin',
+        ]);
       }
 
       final employeeDetails = await CompanySessionManager.callKwWithCompany({
@@ -535,12 +551,22 @@ class EmployeeFormService {
             ['id', '=', id],
           ],
         ],
-        'kwargs': {'fields': safeFields},
+        'kwargs': {
+          'fields': safeFields,
+          'context': {'active_test': false},
+        },
       });
       if (employeeDetails == null || employeeDetails.isEmpty) {
         return null;
       }
       final employee = employeeDetails[0];
+
+      // Odoo 20 returns binary fields as {'content': <base64>, ...}
+      final image = employee['image_1920'];
+      if (image is Map) {
+        final content = image['content'];
+        employee['image_1920'] = content is String ? content : false;
+      }
 
       final categorized = await loadResumeLine(employee['resume_line_ids']);
       final skills = await loadSkills(employee['employee_skill_ids']);

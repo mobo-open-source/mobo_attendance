@@ -2,18 +2,19 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_switch/flutter_switch.dart';
 import 'package:hugeicons/hugeicons.dart';
+import '../../../CommonWidgets/shared/widgets/mobo_toggle.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:local_auth/error_codes.dart' as auth_error;
+import 'package:flutter/services.dart' show PlatformException;
 import '../../../CommonWidgets/core/language/translate_widget.dart';
 import '../../../CommonWidgets/core/language/translation_strings.dart';
 import '../../../CommonWidgets/core/providers/language_provider.dart';
-import '../../../CommonWidgets/core/providers/motion_provider.dart';
 import '../../../CommonWidgets/core/providers/theme_provider.dart';
 import '../../../CommonWidgets/globals.dart';
 import '../../../CommonWidgets/shared/widgets/snackbar.dart';
@@ -44,7 +45,6 @@ class _SettingsPageState extends State<SettingsPage> {
   // ────────────────────────────────────────────────
 
   bool darkMode = false;
-  bool reduceMotion = false;
   String language = "English (US)";
   String languageCode = "en_US";
   String currency = "United States dollar";
@@ -99,41 +99,78 @@ class _SettingsPageState extends State<SettingsPage> {
       bool isSupported = await _auth.isDeviceSupported();
 
       if (canCheck || isSupported) {
-        bool authenticated = await _auth.authenticate(
-          localizedReason: 'Enable biometric authentication',
-          options: const AuthenticationOptions(
-            biometricOnly: true,
-            stickyAuth: true,
-          ),
-        );
+        try {
+          bool authenticated = await _auth.authenticate(
+            localizedReason: 'Enable biometric authentication',
+            options: const AuthenticationOptions(
+              // Allow device passcode fallback so iOS shows the system
+              // prompt even when Face ID/Touch ID is not enrolled.
+              biometricOnly: false,
+              stickyAuth: true,
+            ),
+          );
 
-        if (authenticated) {
-          setState(() => _biometricEnabled = true);
-          await prefs.setBool('biometricEnabled', true);
+          if (!authenticated) {
+            if (mounted) {
+              setState(() => _biometricEnabled = false);
+              CustomSnackbar.showError(
+                context,
+                'Authentication failed. Biometric lock was not enabled.',
+              );
+            }
+          } else {
+            setState(() => _biometricEnabled = true);
+            await prefs.setBool('biometricEnabled', true);
+            if (mounted) {
+              CustomSnackbar.showSuccess(
+                context,
+                'Biometric authentication enabled.',
+              );
+            }
+          }
+        } on PlatformException catch (e) {
+          if (!mounted) return;
+          setState(() => _biometricEnabled = false);
+          await prefs.setBool('biometricEnabled', false);
+          if (mounted) {
+            CustomSnackbar.showError(context, _biometricErrorMessage(e));
+          }
         }
       } else {
+        setState(() => _biometricEnabled = false);
+        await prefs.setBool('biometricEnabled', false);
         CustomSnackbar.showError(
           context,
           'Biometric authentication not supported on this device.',
         );
-        setState(() => _biometricEnabled = false);
-        await prefs.setBool('biometricEnabled', false);
       }
     } else {
       setState(() => _biometricEnabled = false);
       await prefs.setBool('biometricEnabled', false);
+      if (mounted) {
+        CustomSnackbar.showError(context, 'Biometric authentication disabled.');
+      }
     }
+  }
 
-    if (mounted) {
-      _biometricEnabled
-          ? CustomSnackbar.showSuccess(
-              context,
-              'Biometric authentication enabled.',
-            )
-          : CustomSnackbar.showError(
-              context,
-              'Biometric authentication disabled.',
-            );
+  /// Maps a `local_auth` [PlatformException] to a clear, actionable message
+  /// instead of letting it crash the app as an unhandled exception (e.g. on
+  /// devices/emulators with no screen lock configured, `authenticate()`
+  /// throws `NotAvailable` rather than returning `false`).
+  String _biometricErrorMessage(PlatformException e) {
+    switch (e.code) {
+      case auth_error.notAvailable:
+        return 'Biometric authentication is not available. Please set up a screen lock (PIN, pattern, or password) on this device first.';
+      case auth_error.notEnrolled:
+        return 'No biometrics are enrolled on this device. Add a fingerprint or face in your device settings first.';
+      case auth_error.passcodeNotSet:
+        return 'Set up a screen lock (PIN, pattern, or password) on this device before enabling biometric authentication.';
+      case auth_error.lockedOut:
+        return 'Too many attempts. Biometric authentication is temporarily locked — please try again later.';
+      case auth_error.permanentlyLockedOut:
+        return 'Biometric authentication is locked. Unlock your device with your PIN, pattern, or password first.';
+      default:
+        return 'Could not enable biometric authentication: ${e.message ?? e.code}';
     }
   }
 
@@ -141,11 +178,13 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _initializeOdooClient() async {
     final settingService = SettingService();
     await settingService.initializeClient();
+    if (!mounted) return;
     await loadLanguageAndRegion(settingService);
   }
 
   /// Fetches available languages, currencies and timezones from backend
   Future<void> loadLanguageAndRegion(settingService) async {
+    if (!mounted) return;
     setState(() => _isLanguageLoading = true);
 
     try {
@@ -153,6 +192,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final currency = await settingService.fetchCurrency();
       final timezone = await settingService.fetchTimezones();
 
+      if (!mounted) return;
       if (languages != null && currency != null) {
         setState(() {
           _languages = List<Map<String, dynamic>>.from(languages);
@@ -162,7 +202,7 @@ class _SettingsPageState extends State<SettingsPage> {
       }
     } catch (e) {
     } finally {
-      setState(() => _isLanguageLoading = false);
+      if (mounted) setState(() => _isLanguageLoading = false);
     }
   }
 
@@ -229,9 +269,11 @@ class _SettingsPageState extends State<SettingsPage> {
         .map((e) => {currencyDisplayKey: e})
         .toList();
     return Scaffold(
-      backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+      backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
       appBar: AppBar(
-        backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+        backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
+        scrolledUnderElevation: 0,
+        surfaceTintColor: Colors.transparent,
         leading: IconButton(
           icon: Icon(
             HugeIcons.strokeRoundedArrowLeft01,
@@ -255,936 +297,504 @@ class _SettingsPageState extends State<SettingsPage> {
             padding: const EdgeInsets.all(16),
             children: [
               // ────────────────────────────────────────────────
-              // Appearance Section
+              // Appearance Section (Mobo Events SectionCard + SwitchTile)
               // ────────────────────────────────────────────────
-              Container(
-                margin: const EdgeInsets.only(bottom: 24),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.grey[850] : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black.withOpacity(0.18)
-                          : Colors.black.withOpacity(0.06),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      tr(
-                        'Appearance',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 18,
-                          color: isDark ? Colors.white : Colors.black,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.dark_mode_outlined,
-                              color: isDark
-                                  ? Colors.grey[400]
-                                  : Colors.grey[600],
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  tr(
-                                    'Dark Mode',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.normal,
-                                      fontSize: 15,
-                                      color: isDark
-                                          ? Colors.white
-                                          : Colors.black,
-                                    ),
-                                  ),
-                                  tr(
-                                    'Switch between light and dark themes',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.normal,
-                                      color: isDark
-                                          ? Colors.grey[400]!
-                                          : Colors.grey[600]!,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            FlutterSwitch(
-                              width: 60,
-                              activeColor: isDark
-                                  ? Colors.grey[400]!
-                                  : const Color(0xFFC03355),
-                              inactiveColor: isDark
-                                  ? Colors.black
-                                  : Colors.white,
-                              value: isDark,
-                              onToggle: (value) async {
-                                themeProvider.toggleTheme();
-                                await settingsStorageService.setBool(
-                                  'darkMode',
-                                  value,
-                                );
-                              },
-                              activeToggleColor: isDark
-                                  ? Colors.black
-                                  : Colors.white,
-                              inactiveToggleColor: isDark
-                                  ? Colors.grey[400]!
-                                  : const Color(0xFFC03355),
-                              showOnOff: false,
-                              switchBorder: Border.all(
-                                color: isDark
-                                    ? Colors.grey[400]!
-                                    : const Color(0xFFC03355),
-                                width: 1.5,
-                              ),
-                              borderRadius: 30.0,
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.visibility_off,
-                              color: isDark
-                                  ? Colors.grey[400]
-                                  : Colors.grey[600],
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  tr(
-                                    'Reduce Motion',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.normal,
-                                      fontSize: 15,
-                                      color: isDark
-                                          ? Colors.white
-                                          : Colors.black,
-                                    ),
-                                  ),
-                                  tr(
-                                    'Minimize animations and motion effect',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.normal,
-                                      color: isDark
-                                          ? Colors.grey[400]!
-                                          : Colors.grey[600]!,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            FlutterSwitch(
-                              width: 60,
-                              activeColor: isDark
-                                  ? Colors.grey[400]!
-                                  : const Color(0xFFC03355),
-                              inactiveColor: isDark
-                                  ? Colors.black
-                                  : Colors.white,
-                              value: Provider.of<MotionProvider>(
-                                context,
-                              ).reduceMotion,
-                              onToggle: (val) async {
-                                Provider.of<MotionProvider>(
-                                  context,
-                                  listen: false,
-                                ).setReduceMotion(val);
-                                await settingsStorageService.setBool(
-                                  'reduceMotion',
-                                  val,
-                                );
-                              },
-                              activeToggleColor: isDark
-                                  ? Colors.black
-                                  : Colors.white,
-                              inactiveToggleColor: isDark
-                                  ? Colors.grey[400]!
-                                  : const Color(0xFFC03355),
-                              showOnOff: false,
-                              switchBorder: Border.all(
-                                color: isDark
-                                    ? Colors.grey[400]!
-                                    : const Color(0xFFC03355).withOpacity(0.7),
-                                width: 1.5,
-                              ),
-                              borderRadius: 30.0,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+              MoboSectionCard(
+                title: 'Appearance',
+                children: [
+                  MoboSwitchTile(
+                    title:
+                        translationService.getCached('Dark Mode') ??
+                        'Dark Mode',
+                    subtitle: isDark
+                        ? (translationService.getCached(
+                                'Dark theme is active',
+                              ) ??
+                              'Dark theme is active')
+                        : (translationService.getCached(
+                                'Light theme is active',
+                              ) ??
+                              'Light theme is active'),
+                    icon: isDark
+                        ? HugeIcons.strokeRoundedMoon02
+                        : HugeIcons.strokeRoundedSun03,
+                    value: isDark,
+                    onChanged: (value) async {
+                      themeProvider.toggleTheme();
+                      await settingsStorageService.setBool('darkMode', value);
+                    },
                   ),
-                ),
+                ],
               ),
 
               // ────────────────────────────────────────────────
               // Security Section
               // ────────────────────────────────────────────────
-              Container(
-                margin: const EdgeInsets.only(bottom: 24),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.grey[850] : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black.withOpacity(0.18)
-                          : Colors.black.withOpacity(0.06),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      tr(
-                        'Security',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 18,
-                          color: isDark ? Colors.white : Colors.black,
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Icon(
-                              HugeIcons.strokeRoundedFingerprintScan,
-                              color: isDark
-                                  ? Colors.grey[400]
-                                  : Colors.grey[600],
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  tr(
-                                    'App Lock',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.normal,
-                                      fontSize: 15,
-                                      color: isDark
-                                          ? Colors.white
-                                          : Colors.black,
-                                    ),
-                                  ),
-                                  tr(
-                                    'Enable biometric lock to keep your app secure.',
-                                    softWrap: true,
-                                    overflow: TextOverflow.visible,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.normal,
-                                      color: isDark
-                                          ? Colors.grey[400]!
-                                          : Colors.grey[600]!,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            SizedBox(width: 10),
-                            FlutterSwitch(
-                              width: 60,
-                              activeColor: isDark
-                                  ? Colors.grey[400]!
-                                  : const Color(0xFFC03355),
-                              inactiveColor: isDark
-                                  ? Colors.black
-                                  : Colors.white,
-                              value: _biometricEnabled,
-                              onToggle: (val) async {
-                                await _toggleBiometric(val);
-                              },
-                              activeToggleColor: isDark
-                                  ? Colors.black
-                                  : Colors.white,
-                              inactiveToggleColor: isDark
-                                  ? Colors.grey[400]!
-                                  : const Color(0xFFC03355),
-                              showOnOff: false,
-                              switchBorder: Border.all(
-                                color: isDark
-                                    ? Colors.grey[400]!
-                                    : const Color(0xFFC03355).withOpacity(0.7),
-                                width: 1.5,
-                              ),
-                              borderRadius: 30.0,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+              MoboSectionCard(
+                title: 'Security',
+                children: [
+                  MoboSwitchTile(
+                    title:
+                        translationService.getCached('App Lock') ?? 'App Lock',
+                    subtitle:
+                        translationService.getCached(
+                          'Enable biometric lock to keep your app secure.',
+                        ) ??
+                        'Enable biometric lock to keep your app secure.',
+                    icon: HugeIcons.strokeRoundedFingerprintScan,
+                    value: _biometricEnabled,
+                    onChanged: (val) async {
+                      await _toggleBiometric(val);
+                    },
                   ),
-                ),
+                ],
               ),
 
               // ────────────────────────────────────────────────
               // Language & Region Section
               // ────────────────────────────────────────────────
-              Container(
-                margin: const EdgeInsets.only(bottom: 24),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.grey[850] : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black.withOpacity(0.18)
-                          : Colors.black.withOpacity(0.06),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+              MoboSectionCard(
+                title: 'Language & Region',
+                headerTrailing: IconButton(
+                  tooltip: 'Refresh',
+                  icon: const Icon(Icons.refresh, size: 18),
+                  onPressed: () async {
+                    setState(() => _isLanguageLoading = true);
+                    try {
+                      final settingService = SettingService();
+                      await loadLanguageAndRegion(settingService);
+                      setState(() {
+                        language =
+                            settingsStorageService.getString('language') ??
+                            language;
+                        currency =
+                            settingsStorageService.getString('currency') ??
+                            currency;
+                        timezone =
+                            settingsStorageService.getString('timezone') ??
+                            timezone;
+                      });
+                      CustomSnackbar.showSuccess(
+                        context,
+                        'Language & Region refreshed',
+                      );
+                    } catch (e) {
+                      CustomSnackbar.showError(
+                        context,
+                        "Something went wrong please try again later",
+                      );
+                    } finally {
+                      setState(() => _isLanguageLoading = false);
+                    }
+                  },
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: tr(
-                              'Language & Region',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 18,
-                                color: isDark ? Colors.white : Colors.black,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              Icons.refresh,
-                              color: isDark
-                                  ? Colors.grey[300]
-                                  : Colors.grey[600],
-                              size: 20,
-                            ),
-                            onPressed: () async {
-                              setState(() => _isLanguageLoading = true);
-                              try {
-                                final settingService = SettingService();
-                                await loadLanguageAndRegion(settingService);
-                                setState(() {
-                                  language =
-                                      settingsStorageService.getString(
-                                        'language',
-                                      ) ??
-                                      language;
-                                  currency =
-                                      settingsStorageService.getString(
-                                        'currency',
-                                      ) ??
-                                      currency;
-                                  timezone =
-                                      settingsStorageService.getString(
-                                        'timezone',
-                                      ) ??
-                                      timezone;
-                                });
-                                CustomSnackbar.showSuccess(
-                                  context,
-                                  'Language & Region refreshed',
-                                );
-                              } catch (e) {
-                                CustomSnackbar.showError(
-                                  context,
-                                  "Something went wrong please try again later",
-                                );
-                              } finally {
-                                setState(() => _isLanguageLoading = false);
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      _buildDropdownTile(
-                        icon: HugeIcons.strokeRoundedTranslate,
-                        title: 'Language',
-                        subtitle: 'Select your preferred language',
-                        value: language,
-                        items: _languages,
-                        displayKey: 'name',
-                        onChanged: (selectedName) async {
-                          setState(() {
-                            _isLanguageChanged = true;
-                          });
-                          if (selectedName != null) {
-                            try {
-                              final selectedLang = _languages.firstWhere(
-                                (lang) => lang['name'] == selectedName,
-                                orElse: () => {},
+                children: [
+                  _buildDropdownTile(
+                    icon: HugeIcons.strokeRoundedTranslate,
+                    title: 'Language',
+                    subtitle: 'Select your preferred language',
+                    value: language,
+                    items: _languages,
+                    displayKey: 'name',
+                    onChanged: (selectedName) async {
+                      setState(() {
+                        _isLanguageChanged = true;
+                      });
+                      if (selectedName != null) {
+                        try {
+                          final selectedLang = _languages.firstWhere(
+                            (lang) => lang['name'] == selectedName,
+                            orElse: () => {},
+                          );
+
+                          if (selectedLang != {}) {
+                            final selectedCode = selectedLang['code'];
+                            setState(() => language = selectedName);
+                            await settingsStorageService.setString(
+                              'language',
+                              selectedName,
+                            );
+                            final ts = context.read<LanguageProvider>();
+                            await ts.initializeTranslator(selectedCode);
+
+                            setState(() {});
+
+                            final updatedValue = {
+                              'lang': selectedCode,
+                              'tz': timezone,
+                            };
+                            final settingService = SettingService();
+                            await settingService.updateLanguage(
+                              userId!,
+                              updatedValue,
+                            );
+                            await settingsStorageService.setString(
+                              'languageCode',
+                              selectedCode,
+                            );
+
+                            final translationService = context
+                                .read<LanguageProvider>();
+                            translationService.clearCache();
+
+                            await translationService.initializeTranslator(
+                              selectedCode,
+                            );
+                            if (!settingsStorageService.exists(
+                              'translation_cache_$languageCode',
+                            )) {
+                              await translationService.preload(
+                                TranslationStrings.preloadKeys,
                               );
+                            }
+                            translationService.notifyListeners();
 
-                              if (selectedLang != {}) {
-                                final selectedCode = selectedLang['code'];
-                                setState(() => language = selectedName);
-                                await settingsStorageService.setString(
-                                  'language',
-                                  selectedName,
-                                );
-                                final ts = context.read<LanguageProvider>();
-                                await ts.initializeTranslator(selectedCode);
-
-                                setState(() {});
-
-                                final updatedValue = {
-                                  'lang': selectedCode,
-                                  'tz': timezone,
-                                };
-                                final settingService = SettingService();
-                                await settingService.updateLanguage(
-                                  userId!,
-                                  updatedValue,
-                                );
-                                await settingsStorageService.setString(
-                                  'languageCode',
-                                  selectedCode,
-                                );
-
-                                final translationService = context
-                                    .read<LanguageProvider>();
-                                translationService.clearCache();
-
-                                await translationService.initializeTranslator(
-                                  selectedCode,
-                                );
-                                if (!settingsStorageService.exists(
-                                  'translation_cache_$languageCode',
-                                )) {
-                                  await translationService.preload(
-                                    TranslationStrings.preloadKeys,
-                                  );
-                                }
-                                translationService.notifyListeners();
-
-                                if (mounted) {
-                                  CustomSnackbar.showSuccess(
-                                    context,
-                                    'Language updated successfully',
-                                  );
-                                  _isLanguageChanged = false;
-                                }
-                              }
-                            } catch (e) {
-                              if (mounted) {
-                                CustomSnackbar.showError(
-                                  context,
-                                  'Failed to update language. Please try again later.',
-                                );
-                                _isLanguageChanged = false;
-                              }
+                            if (mounted) {
+                              CustomSnackbar.showSuccess(
+                                context,
+                                'Language updated successfully',
+                              );
+                              _isLanguageChanged = false;
                             }
                           }
-                        },
-                      ),
-
-                      _buildDropdownTile(
-                        icon: HugeIcons.strokeRoundedDollar01,
-                        title: 'Currency',
-                        subtitle: 'Default currency for transactions',
-                        value: currency,
-                        items: uniqueCurrencyItems,
-                        displayKey: 'full_name',
-                        onChanged: (selected) async {
-                          if (selected != null) {
-                            try {
-                              setState(() => currency = selected);
-                              await settingsStorageService.setString(
-                                'currency',
-                                selected,
-                              );
-
-                              if (mounted) {
-                                CustomSnackbar.showSuccess(
-                                  context,
-                                  'Currency updated successfully',
-                                );
-                              }
-                            } catch (e) {
-                              if (mounted) {
-                                CustomSnackbar.showError(
-                                  context,
-                                  'Failed to update currency. Please try again later.',
-                                );
-                              }
-                            }
+                        } catch (e) {
+                          if (mounted) {
+                            CustomSnackbar.showError(
+                              context,
+                              'Failed to update language. Please try again later.',
+                            );
+                            _isLanguageChanged = false;
                           }
-                        },
-                      ),
-
-                      _buildDropdownTile(
-                        icon: HugeIcons.strokeRoundedClock01,
-                        title: 'Timezone',
-                        subtitle: 'Your local timezone',
-                        value: timezone,
-                        items: _timezone,
-                        displayKey: 'name',
-                        onChanged: (selectedName) async {
-                          if (selectedName != null) {
-                            try {
-                              final selectedTz = _timezone.firstWhere(
-                                (tz) => tz['name'] == selectedName,
-                                orElse: () => {},
-                              );
-
-                              if (selectedTz != {}) {
-                                final selectedCode = selectedTz['code'];
-                                setState(() => timezone = selectedName);
-                                await settingsStorageService.setString(
-                                  'timezone',
-                                  selectedName,
-                                );
-
-                                final updatedValue = {
-                                  'lang': languageCode,
-                                  'tz': selectedCode,
-                                };
-                                final settingService = SettingService();
-
-                                await settingService.updateLanguage(
-                                  userId!,
-                                  updatedValue,
-                                );
-                                if (mounted) {
-                                  CustomSnackbar.showSuccess(
-                                    context,
-                                    'Timezone updated successfully',
-                                  );
-                                }
-                              }
-                            } catch (e) {
-                              if (mounted) {
-                                CustomSnackbar.showError(
-                                  context,
-                                  'Failed to update language. Please try again later.',
-                                );
-                              }
-                            }
-                          }
-                        },
-                      ),
-                    ],
+                        }
+                      }
+                    },
                   ),
-                ),
+
+                  _buildDropdownTile(
+                    icon: HugeIcons.strokeRoundedDollar01,
+                    title: 'Currency',
+                    subtitle: 'Default currency for transactions',
+                    value: currency,
+                    items: uniqueCurrencyItems,
+                    displayKey: 'full_name',
+                    onChanged: (selected) async {
+                      if (selected != null) {
+                        try {
+                          setState(() => currency = selected);
+                          await settingsStorageService.setString(
+                            'currency',
+                            selected,
+                          );
+
+                          if (mounted) {
+                            CustomSnackbar.showSuccess(
+                              context,
+                              'Currency updated successfully',
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            CustomSnackbar.showError(
+                              context,
+                              'Failed to update currency. Please try again later.',
+                            );
+                          }
+                        }
+                      }
+                    },
+                  ),
+
+                  _buildDropdownTile(
+                    icon: HugeIcons.strokeRoundedClock01,
+                    title: 'Timezone',
+                    subtitle: 'Your local timezone',
+                    value: timezone,
+                    items: _timezone,
+                    displayKey: 'name',
+                    onChanged: (selectedName) async {
+                      if (selectedName != null) {
+                        try {
+                          final selectedTz = _timezone.firstWhere(
+                            (tz) => tz['name'] == selectedName,
+                            orElse: () => {},
+                          );
+
+                          if (selectedTz != {}) {
+                            final selectedCode = selectedTz['code'];
+                            setState(() => timezone = selectedName);
+                            await settingsStorageService.setString(
+                              'timezone',
+                              selectedName,
+                            );
+
+                            final updatedValue = {
+                              'lang': languageCode,
+                              'tz': selectedCode,
+                            };
+                            final settingService = SettingService();
+
+                            await settingService.updateLanguage(
+                              userId!,
+                              updatedValue,
+                            );
+                            if (mounted) {
+                              CustomSnackbar.showSuccess(
+                                context,
+                                'Timezone updated successfully',
+                              );
+                            }
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            CustomSnackbar.showError(
+                              context,
+                              'Failed to update language. Please try again later.',
+                            );
+                          }
+                        }
+                      }
+                    },
+                  ),
+                ],
               ),
 
               // ────────────────────────────────────────────────
               // Data & Storage
               // ────────────────────────────────────────────────
-              Container(
-                margin: const EdgeInsets.only(bottom: 24),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.grey[850] : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black.withOpacity(0.18)
-                          : Colors.black.withOpacity(0.06),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
+              MoboSectionCard(
+                title: 'Data & Storage',
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      Icons.delete_sweep_outlined,
+                      color: isDark ? Colors.grey[400] : Colors.grey[600],
                     ),
-                  ],
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      tr(
-                        'Data & Storage',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 18,
-                          color: isDark ? Colors.white : Colors.black,
-                        ),
+                    title: tr(
+                      'Clear Cache',
+                      style: TextStyle(
+                        fontWeight: FontWeight.normal,
+                        fontSize: 15,
+                        color: isDark ? Colors.white : Colors.black,
                       ),
-                      ListTile(
-                        leading: Icon(
-                          Icons.delete_sweep_outlined,
-                          color: isDark ? Colors.grey[400] : Colors.grey[600],
-                        ),
-                        title: tr(
-                          'Clear Cache',
+                    ),
+                    subtitle: FutureBuilder<int>(
+                      future: getCacheSize(),
+                      builder: (context, snapshot) {
+                        if (!snapshot.hasData) return tr('Calculating...');
+                        final sizeInMB = (snapshot.data! / (1024 * 1024))
+                            .toStringAsFixed(2);
+                        final cachedText =
+                            translationService.getCached(
+                              "MB • Free up space by clearing temporary data",
+                            ) ??
+                            "MB • Free up space by clearing temporary data";
+
+                        final text = (sizeInMB == '0.00')
+                            ? translationService.getCached('No cache data') ??
+                                  'No cache data'
+                            : '$sizeInMB $cachedText';
+
+                        return tr(
+                          text,
                           style: TextStyle(
                             fontWeight: FontWeight.normal,
-                            fontSize: 15,
-                            color: isDark ? Colors.white : Colors.black,
+                            color: isDark
+                                ? Colors.grey[400]!
+                                : Colors.grey[600]!,
                           ),
-                        ),
-                        subtitle: FutureBuilder<int>(
-                          future: getCacheSize(),
-                          builder: (context, snapshot) {
-                            if (!snapshot.hasData) return tr('Calculating...');
-                            final sizeInMB = (snapshot.data! / (1024 * 1024))
-                                .toStringAsFixed(2);
-                            final cachedText =
-                                translationService.getCached(
-                                  "MB • Free up space by clearing temporary data",
-                                ) ??
-                                "MB • Free up space by clearing temporary data";
-
-                            final text = (sizeInMB == '0.00')
-                                ? translationService.getCached(
-                                        'No cache data',
-                                      ) ??
-                                      'No cache data'
-                                : '$sizeInMB $cachedText';
-
-                            return tr(
-                              text,
-                              style: TextStyle(
-                                fontWeight: FontWeight.normal,
-                                color: isDark
-                                    ? Colors.grey[400]!
-                                    : Colors.grey[600]!,
-                              ),
-                            );
-                          },
-                        ),
-                        onTap: () async {
-                          await clearCache();
-                          setState(() {});
-                          CustomSnackbar.showSuccess(
-                            context,
-                            "Cache cleared successfully",
-                          );
-                        },
-                      ),
-                    ],
+                        );
+                      },
+                    ),
+                    onTap: () async {
+                      await clearCache();
+                      setState(() {});
+                      CustomSnackbar.showSuccess(
+                        context,
+                        "Cache cleared successfully",
+                      );
+                    },
                   ),
-                ),
+                ],
               ),
 
               // ────────────────────────────────────────────────
               // Help & Support
               // ────────────────────────────────────────────────
-              Container(
-                margin: const EdgeInsets.only(bottom: 24),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.grey[850] : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black.withOpacity(0.18)
-                          : Colors.black.withOpacity(0.06),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      tr(
-                        'Help & Support',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 18,
-                          color: isDark ? Colors.white : Colors.black,
-                        ),
-                      ),
-                      ListTile(
-                        leading: Icon(
-                          HugeIcons.strokeRoundedHelpCircle,
-                          color: isDark ? Colors.grey[400] : Colors.grey[600],
-                        ),
-                        title: tr(
-                          'Odoo Help Center',
-                          style: TextStyle(
-                            fontWeight: FontWeight.normal,
-                            fontSize: 15,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                        ),
-                        subtitle: tr(
-                          'Documentation, guides and resources',
-                          style: TextStyle(
-                            fontWeight: FontWeight.normal,
-                            color: isDark
-                                ? Colors.grey[400]!
-                                : Colors.grey[600]!,
-                          ),
-                        ),
-                        onTap: () =>
-                            _launchUrl("https://www.odoo.com/documentation"),
-                      ),
-                      ListTile(
-                        leading: Icon(
-                          HugeIcons.strokeRoundedCustomerSupport,
-                          color: isDark ? Colors.grey[400] : Colors.grey[600],
-                        ),
-                        title: tr(
-                          'Odoo Support',
-                          style: TextStyle(
-                            fontWeight: FontWeight.normal,
-                            fontSize: 15,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                        ),
-                        subtitle: tr(
-                          'Create a ticket with Odoo Support',
-                          style: TextStyle(
-                            fontWeight: FontWeight.normal,
-                            color: isDark
-                                ? Colors.grey[400]!
-                                : Colors.grey[600]!,
-                          ),
-                        ),
-                        onTap: () => _launchUrl("https://www.odoo.com/help"),
-                      ),
-                      ListTile(
-                        leading: Icon(
-                          HugeIcons.strokeRoundedUserGroup,
-                          color: isDark ? Colors.grey[400] : Colors.grey[600],
-                        ),
-                        title: tr(
-                          'Odoo Community Forum',
-                          style: TextStyle(
-                            fontWeight: FontWeight.normal,
-                            fontSize: 15,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                        ),
-                        subtitle: tr(
-                          'Ask the community for help',
-                          style: TextStyle(
-                            fontWeight: FontWeight.normal,
-                            color: isDark
-                                ? Colors.grey[400]!
-                                : Colors.grey[600]!,
-                          ),
-                        ),
-                        onTap: () =>
-                            _launchUrl("https://www.odoo.com/forum/help-1"),
-                      ),
-                    ],
+              MoboSectionCard(
+                title: 'Help & Support',
+                children: [
+                  MoboActionTile(
+                    title: 'Odoo Help Center',
+                    subtitle: 'Documentation, guides and resources',
+                    icon: HugeIcons.strokeRoundedHelpCircle,
+                    onTap: () =>
+                        _launchUrl('https://www.odoo.com/documentation'),
                   ),
-                ),
+                  MoboActionTile(
+                    title: 'Odoo Support',
+                    subtitle: 'Create a ticket with Odoo Support',
+                    icon: HugeIcons.strokeRoundedCustomerSupport,
+                    onTap: () => _launchUrl('https://www.odoo.com/help'),
+                  ),
+                  MoboActionTile(
+                    title: 'Odoo Community Forum',
+                    subtitle: 'Ask the community for help',
+                    icon: HugeIcons.strokeRoundedUserGroup,
+                    onTap: () =>
+                        _launchUrl('https://www.odoo.com/forum/help-1'),
+                  ),
+                ],
               ),
 
               // ────────────────────────────────────────────────
               // About Section (company info, social links)
               // ────────────────────────────────────────────────
-              Container(
-                margin: const EdgeInsets.only(bottom: 24),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.grey[850] : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black.withOpacity(0.18)
-                          : Colors.black.withOpacity(0.06),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
+              MoboSectionCard(
+                title: 'About',
+                children: [
+                  ListTile(
+                    leading: Icon(
+                      HugeIcons.strokeRoundedGlobe02,
+                      color: isDark ? Colors.grey[400] : Colors.grey[600],
                     ),
-                  ],
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    title: tr(
+                      'Visit Website',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w500,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'www.cybrosys.com',
+                      style: TextStyle(
+                        fontWeight: FontWeight.normal,
+                        color: isDark ? Colors.grey[400]! : Colors.grey[600]!,
+                      ),
+                    ),
+                    onTap: () => _launchUrl("https://www.cybrosys.com"),
+                  ),
+                  ListTile(
+                    leading: Icon(
+                      HugeIcons.strokeRoundedMail01,
+                      color: isDark ? Colors.grey[400] : Colors.grey[600],
+                    ),
+                    title: tr(
+                      'Contact Us',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w500,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'info@cybrosys.com',
+                      style: TextStyle(
+                        fontWeight: FontWeight.normal,
+                        color: isDark ? Colors.grey[400]! : Colors.grey[600]!,
+                      ),
+                    ),
+                    onTap: () => _launchUrl("mailto:info@cybrosys.com"),
+                  ),
+                  ListTile(
+                    leading: Icon(
+                      Icons.apps,
+                      color: isDark ? Colors.grey[400] : Colors.grey[600],
+                    ),
+                    title: tr(
+                      'More Apps',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w500,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
+                    ),
+                    subtitle: tr(
+                      'View our other apps on Play Store',
+                      style: TextStyle(
+                        fontWeight: FontWeight.normal,
+                        color: isDark ? Colors.grey[400]! : Colors.grey[600]!,
+                      ),
+                    ),
+                    onTap: () => _launchUrl(
+                      "https://play.google.com/store/apps/developer?id=Cybrosys",
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Divider(color: isDark ? Colors.grey[800] : Colors.grey[200]),
+                  const SizedBox(height: 8),
+                  Center(
+                    child: tr(
+                      'Follow Us',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 18,
+                        color: isDark ? Colors.white : Colors.black,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      tr(
-                        'About',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 18,
-                          color: isDark ? Colors.white : Colors.black,
+                      _buildSocialButton(
+                        context,
+                        'assets/facebook.png',
+                        const Color(0xFF1877F2),
+                        () => _launchUrlSmart(
+                          'https://www.facebook.com/cybrosystechnologies',
+                          title: 'Facebook',
                         ),
                       ),
-                      ListTile(
-                        leading: Icon(
-                          HugeIcons.strokeRoundedGlobe02,
-                          color: isDark ? Colors.grey[400] : Colors.grey[600],
-                        ),
-                        title: tr(
-                          'Visit Website',
-                          style: TextStyle(
-                            fontWeight: FontWeight.normal,
-                            fontSize: 15,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'www.cybrosys.com',
-                          style: TextStyle(
-                            fontWeight: FontWeight.normal,
-                            color: isDark
-                                ? Colors.grey[400]!
-                                : Colors.grey[600]!,
-                          ),
-                        ),
-                        onTap: () => _launchUrl("https://www.cybrosys.com"),
-                      ),
-                      ListTile(
-                        leading: Icon(
-                          HugeIcons.strokeRoundedMail01,
-                          color: isDark ? Colors.grey[400] : Colors.grey[600],
-                        ),
-                        title: tr(
-                          'Contact Us',
-                          style: TextStyle(
-                            fontWeight: FontWeight.normal,
-                            fontSize: 15,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                        ),
-                        subtitle: Text(
-                          'info@cybrosys.com',
-                          style: TextStyle(
-                            fontWeight: FontWeight.normal,
-                            color: isDark
-                                ? Colors.grey[400]!
-                                : Colors.grey[600]!,
-                          ),
-                        ),
-                        onTap: () => _launchUrl("mailto:info@cybrosys.com"),
-                      ),
-                      ListTile(
-                        leading: Icon(
-                          Icons.apps,
-                          color: isDark ? Colors.grey[400] : Colors.grey[600],
-                        ),
-                        title: tr(
-                          'More Apps',
-                          style: TextStyle(
-                            fontWeight: FontWeight.normal,
-                            fontSize: 15,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                        ),
-                        subtitle: tr(
-                          'View our other apps on Play Store',
-                          style: TextStyle(
-                            fontWeight: FontWeight.normal,
-                            color: isDark
-                                ? Colors.grey[400]!
-                                : Colors.grey[600]!,
-                          ),
-                        ),
-                        onTap: () => _launchUrl(
-                          "https://play.google.com/store/apps/developer?id=Cybrosys",
+                      _buildSocialButton(
+                        context,
+                        'assets/linkedin.png',
+                        const Color(0xFF0077B5),
+                        () => _launchUrlSmart(
+                          'https://www.linkedin.com/company/cybrosys/',
+                          title: 'LinkedIn',
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Divider(
-                        color: isDark ? Colors.grey[800] : Colors.grey[200],
-                      ),
-                      const SizedBox(height: 8),
-                      Center(
-                        child: tr(
-                          'Follow Us',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 18,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
+                      _buildSocialButton(
+                        context,
+                        'assets/instagram.png',
+                        const Color(0xFFE4405F),
+                        () => _launchUrlSmart(
+                          'https://www.instagram.com/cybrosystech/',
+                          title: 'Instagram',
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          _buildSocialButton(
-                            context,
-                            'assets/facebook.png',
-                            const Color(0xFF1877F2),
-                            () => _launchUrlSmart(
-                              'https://www.facebook.com/cybrosystechnologies',
-                              title: 'Facebook',
-                            ),
-                          ),
-                          _buildSocialButton(
-                            context,
-                            'assets/linkedin.png',
-                            const Color(0xFF0077B5),
-                            () => _launchUrlSmart(
-                              'https://www.linkedin.com/company/cybrosys/',
-                              title: 'LinkedIn',
-                            ),
-                          ),
-                          _buildSocialButton(
-                            context,
-                            'assets/instagram.png',
-                            const Color(0xFFE4405F),
-                            () => _launchUrlSmart(
-                              'https://www.instagram.com/cybrosystech/',
-                              title: 'Instagram',
-                            ),
-                          ),
-                          _buildSocialButton(
-                            context,
-                            'assets/youtube.png',
-                            const Color(0xFFFF0000),
-                            () => _launchUrlSmart(
-                              'https://www.youtube.com/channel/UCKjWLm7iCyOYINVspCSanjg',
-                              title: 'YouTube',
-                            ),
-                          ),
-                          const Divider(height: 32),
-                        ],
-                      ),
-
-                      const SizedBox(height: 20),
-                      Center(
-                        child: Text(
-                          '© ${DateTime.now().year} Cybrosys Technologies',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isDark
-                                ? Colors.white
-                                : AppStyle.primaryColor,
-                            fontWeight: FontWeight.normal,
-                          ),
+                      _buildSocialButton(
+                        context,
+                        'assets/youtube.png',
+                        const Color(0xFFFF0000),
+                        () => _launchUrlSmart(
+                          'https://www.youtube.com/channel/UCKjWLm7iCyOYINVspCSanjg',
+                          title: 'YouTube',
                         ),
                       ),
+                      const Divider(height: 32),
                     ],
                   ),
-                ),
+
+                  const SizedBox(height: 20),
+                  Center(
+                    child: Text(
+                      '© ${DateTime.now().year} Cybrosys Technologies',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppStyle.primaryColor,
+                        fontWeight: FontWeight.normal,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
           if (_isLanguageChanged)
             Center(
               child: LoadingAnimationWidget.threeArchedCircle(
-                color: isDark ? Colors.white : AppStyle.primaryColor,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white
+                    : AppStyle.primaryColor,
                 size: 40,
               ),
             ),
@@ -1244,22 +854,15 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _openInAppWebPage(Uri url, {String? title}) async {
-    final motionProvider = Provider.of<MotionProvider>(context, listen: false);
-
     if (!mounted) return;
     try {
       Navigator.of(context).push(
         PageRouteBuilder(
           pageBuilder: (context, animation, secondaryAnimation) =>
               InAppWebPage(url: url, title: title),
-          transitionDuration: motionProvider.reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 300),
-          reverseTransitionDuration: motionProvider.reduceMotion
-              ? Duration.zero
-              : const Duration(milliseconds: 300),
+          transitionDuration: const Duration(milliseconds: 300),
+          reverseTransitionDuration: const Duration(milliseconds: 300),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
-            if (motionProvider.reduceMotion) return child;
             return FadeTransition(opacity: animation, child: child);
           },
         ),
@@ -1279,71 +882,14 @@ class _SettingsPageState extends State<SettingsPage> {
     required String displayKey,
     required ValueChanged<String?> onChanged,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(vertical: 4, horizontal: 0),
-      leading: Icon(icon, color: isDark ? Colors.grey[400] : Colors.grey[600]),
-      title: tr(
-        title,
-        style: TextStyle(
-          fontWeight: FontWeight.normal,
-          fontSize: 15,
-          color: isDark ? Colors.white : Colors.black,
-        ),
-      ),
-      subtitle: tr(
-        subtitle,
-        style: TextStyle(
-          fontWeight: FontWeight.normal,
-          color: isDark ? Colors.grey[400]! : Colors.grey[600]!,
-        ),
-      ),
-      trailing: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 120),
-        child: Stack(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? Colors.white.withOpacity(0.1)
-                    : Colors.grey[200],
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: DropdownButton<String>(
-                value: value,
-                items: items.map((item) {
-                  final itemValue = item[displayKey].toString();
-                  return DropdownMenuItem<String>(
-                    value: itemValue,
-                    child: Text(
-                      itemValue,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: isDark ? Colors.white : Colors.black87,
-                        fontSize: 12,
-                      ),
-                    ),
-                  );
-                }).toList(),
-                onChanged: onChanged,
-                underline: const SizedBox(),
-                dropdownColor: isDark ? Color(0xFF1F1F1F) : Colors.white,
-                isDense: true,
-                isExpanded: true,
-              ),
-            ),
-            if (_isLanguageLoading)
-              Center(
-                child: LoadingAnimationWidget.threeArchedCircle(
-                  color: isDark ? Colors.white : AppStyle.primaryColor,
-                  size: 20,
-                ),
-              ),
-          ],
-        ),
-      ),
+    return MoboDropdownTile(
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
+      value: value,
+      options: items.map((e) => e[displayKey].toString()).toList(),
+      isLoading: _isLanguageLoading,
+      onChanged: onChanged,
     );
   }
 }

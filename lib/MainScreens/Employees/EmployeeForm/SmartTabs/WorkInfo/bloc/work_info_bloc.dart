@@ -9,8 +9,8 @@ class WorkInfoBloc extends Bloc<WorkInfoEvent, WorkInfoState> {
   late WorkInfoService _service;
 
   WorkInfoBloc({WorkInfoService? service})
-      : _service = service ?? WorkInfoService(),
-        super(WorkInfoInitial()) {
+    : _service = service ?? WorkInfoService(),
+      super(WorkInfoInitial()) {
     on<LoadWorkInfo>(_onLoadWorkInfo);
     on<LoadWorkInfoDetails>(_onLoadWorkInfoDetails);
     on<ToggleEditMode>(_onToggleEditMode);
@@ -116,7 +116,7 @@ class WorkInfoBloc extends Bloc<WorkInfoEvent, WorkInfoState> {
       emit(
         state.copyWith(
           isLoading: false,
-          errorMessage: 'Failed to load data: $e',
+          errorMessage: 'Failed to load data. Please try again.',
 
           addressList: preservedAddressList,
           locationList: preservedLocationList,
@@ -158,7 +158,7 @@ class WorkInfoBloc extends Bloc<WorkInfoEvent, WorkInfoState> {
       emit(
         state.copyWith(
           isLoading: false,
-          errorMessage: 'Failed to load data: $e',
+          errorMessage: 'Failed to load data. Please try again.',
         ),
       );
     }

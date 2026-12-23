@@ -35,6 +35,7 @@ class EmployeeListState {
   final String? warningMessage;
   final bool catchError;
   final bool connectionError;
+  final bool permissionError;
 
   EmployeeListState({
     this.isLoading = true,
@@ -57,6 +58,7 @@ class EmployeeListState {
     this.warningMessage,
     this.catchError = false,
     this.connectionError = false,
+    this.permissionError = false,
   });
 
   /// Creates a new state instance with updated values.
@@ -84,6 +86,7 @@ class EmployeeListState {
     String? warningMessage,
     bool? catchError,
     bool? connectionError,
+    bool? permissionError,
   }) {
     return EmployeeListState(
       isLoading: isLoading ?? this.isLoading,
@@ -97,16 +100,18 @@ class EmployeeListState {
       searchQuery: searchQuery ?? this.searchQuery,
       selectedFilters: selectedFilters ?? this.selectedFilters,
       selectedGroupBy: selectedGroupBy ?? this.selectedGroupBy,
-      selectedStartDateUnit: selectedStartDateUnit ?? this.selectedStartDateUnit,
+      selectedStartDateUnit:
+          selectedStartDateUnit ?? this.selectedStartDateUnit,
       groupExpanded: groupExpanded ?? this.groupExpanded,
       accessForAction: accessForAction ?? this.accessForAction,
       preFilteredEmployeeIds:
-      preFilteredEmployeeIds ?? this.preFilteredEmployeeIds,
+          preFilteredEmployeeIds ?? this.preFilteredEmployeeIds,
       currentFilterTitle: currentFilterTitle ?? this.currentFilterTitle,
-      errorMessage: errorMessage ?? this.errorMessage,
-      warningMessage: warningMessage ?? this.warningMessage,
+      errorMessage: errorMessage, // one-shot: never carried over
+      warningMessage: warningMessage, // one-shot: never carried over
       catchError: catchError ?? this.catchError,
       connectionError: connectionError ?? this.connectionError,
+      permissionError: permissionError ?? this.permissionError,
     );
   }
 }

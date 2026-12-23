@@ -1,3 +1,6 @@
+import '../../../../CommonWidgets/shared/widgets/mobo_calendar_icon.dart';
+import 'package:mobo_attendance/CommonWidgets/shared/utils/app_theme.dart';
+import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_dropdown_style.dart';
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -90,8 +93,10 @@ class AttendanceCreateInfo extends StatelessWidget {
       return Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          color: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFF2F4F6),
-          border: Border.all(color: Colors.transparent, width: 1),
+          color: isDark ? Colors.grey[850] : const Color(0xFFF2F4F6),
+          border: Border.all(
+            color: isDark ? Colors.grey[700]! : Colors.transparent,
+          ),
         ),
         child: DropdownSearch<Map<String, dynamic>>(
           dropdownBuilder: (context, selectedItem) {
@@ -108,42 +113,21 @@ class AttendanceCreateInfo extends StatelessWidget {
                       fontStyle: FontStyle.italic,
                     )
                   : TextStyle(
+                      fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white70 : Color(0xff000000),
+                      color: isDark ? Colors.white : const Color(0xFF101010),
                     ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             );
           },
           key: ValueKey(selectedId),
-          popupProps: PopupProps.menu(
-            menuProps: MenuProps(
-              backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
-              elevation: 12,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            showSearchBox: true,
-            searchFieldProps: TextFieldProps(
-              decoration: InputDecoration(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                errorBorder: InputBorder.none,
-                focusedErrorBorder: InputBorder.none,
-                hintText:
-                    "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
-                hintStyle: TextStyle(
-                  fontWeight: FontWeight.w400,
-                  color: isDark ? Colors.white54 : Colors.grey[600],
-                  fontStyle: FontStyle.italic,
-                ),
-                prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
-              ),
-            ),
+          compareFn: (a, b) => a['id'] == b['id'],
+          popupProps: MoboDropdownStyle.popupProps(
+            isDark: isDark,
+            searchHint:
+                "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
+            itemLabel: (item) => item['name'] ?? '',
           ),
           items: dropdownItems!,
           itemAsString: (item) => item['name'] ?? '',
@@ -156,6 +140,14 @@ class AttendanceCreateInfo extends StatelessWidget {
             },
           ),
           onChanged: onDropdownChanged,
+          dropdownButtonProps: DropdownButtonProps(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            icon: HugeIcon(
+              icon: HugeIcons.strokeRoundedArrowDown01,
+              size: 22,
+              color: isDark ? Colors.white : Colors.grey[700]!,
+            ),
+          ),
           dropdownDecoratorProps: DropDownDecoratorProps(
             dropdownSearchDecoration: InputDecoration(
               errorBorder: InputBorder.none,
@@ -167,14 +159,23 @@ class AttendanceCreateInfo extends StatelessWidget {
                 color: isDark ? Colors.white54 : Colors.grey[600],
                 fontStyle: FontStyle.italic,
               ),
+              isDense: true,
               contentPadding: const EdgeInsets.symmetric(
+                vertical: 14,
                 horizontal: 12,
-                vertical: 8,
+              ),
+              prefixIconConstraints: const BoxConstraints(
+                minWidth: 34,
+                minHeight: 22,
               ),
               prefixIcon: prefixIcon != null
-                  ? Icon(
-                      prefixIcon,
-                      color: isDark ? Colors.white70 : const Color(0xff7F7F7F),
+                  ? Padding(
+                      padding: const EdgeInsets.only(left: 12),
+                      child: HugeIcon(
+                        icon: prefixIcon!,
+                        size: 22,
+                        color: isDark ? Colors.white : Colors.grey[700]!,
+                      ),
                     )
                   : null,
               border: OutlineInputBorder(
@@ -189,10 +190,7 @@ class AttendanceCreateInfo extends StatelessWidget {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
-                borderSide: BorderSide(
-                  color: isDark ? Colors.white : AppStyle.primaryColor,
-                  width: 2,
-                ),
+                borderSide: BorderSide(color: AppStyle.primaryColor, width: 2),
               ),
             ),
           ),
@@ -203,105 +201,90 @@ class AttendanceCreateInfo extends StatelessWidget {
       );
     }
 
-    // Date-time input field
+    // Date-time input field — laid out exactly like the Mobo Events date
+    // field: filled box, 12px corners, 13×11 inset inside a 1px border, a 20px
+    // calendar icon, 10px gap, 15px text (w600 once chosen, w400 hint).
     if (isDateInput) {
-      return Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          color: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFF2F4F6),
-          border: Border.all(color: Colors.transparent, width: 1),
-        ),
-        child: GestureDetector(
-          onTap: () async {
-            final DateTime initialDate =
-                DateTime.tryParse(value) ?? DateTime.now();
+      final isEmpty = value == 'N/A';
+      return InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () async {
+          final DateTime initialDate =
+              DateTime.tryParse(value) ?? DateTime.now();
 
-            final DateTime? pickedDate = await showDatePicker(
-              context: context,
-              initialDate: initialDate,
-              firstDate: DateTime(2000),
-              lastDate: DateTime(2100),
-            );
+          final DateTime? pickedDate = await showDatePicker(
+            context: context,
+            builder: AppTheme.pickerBuilder,
+            initialDate: initialDate,
+            firstDate: DateTime(2000),
+            lastDate: DateTime(2100),
+          );
 
-            if (pickedDate == null) return;
+          if (pickedDate == null) return;
 
-            final TimeOfDay? pickedTime = await showTimePicker(
-              context: context,
-              initialTime: TimeOfDay.fromDateTime(initialDate),
-            );
+          final TimeOfDay? pickedTime = await showTimePicker(
+            context: context,
+            builder: AppTheme.pickerBuilder,
+            initialTime: TimeOfDay.fromDateTime(initialDate),
+          );
 
-            if (pickedTime == null) return;
+          if (pickedTime == null) return;
 
-            final DateTime combined = DateTime(
-              pickedDate.year,
-              pickedDate.month,
-              pickedDate.day,
-              pickedTime.hour,
-              pickedTime.minute,
-            );
+          final DateTime combined = DateTime(
+            pickedDate.year,
+            pickedDate.month,
+            pickedDate.day,
+            pickedTime.hour,
+            pickedTime.minute,
+          );
 
-            final String formatted =
-                "${combined.year}-${combined.month.toString().padLeft(2, '0')}-${combined.day.toString().padLeft(2, '0')} "
-                "${combined.hour.toString().padLeft(2, '0')}:${combined.minute.toString().padLeft(2, '0')}";
+          final String formatted =
+              "${combined.year}-${combined.month.toString().padLeft(2, '0')}-${combined.day.toString().padLeft(2, '0')} "
+              "${combined.hour.toString().padLeft(2, '0')}:${combined.minute.toString().padLeft(2, '0')}";
 
-            onDateChanged?.call(formatted);
-          },
-          child: AbsorbPointer(
-            child: TextFormField(
-              initialValue: value == 'N/A'
-                  ? translationService.getCached("Choose Checkout Time")
-                  : value,
-              style: value == 'N/A'
-                  ? TextStyle(
-                      fontWeight: FontWeight.w400,
-                      color: isDark ? Colors.white54 : Colors.grey[600],
-                      fontStyle: FontStyle.italic,
-                    )
-                  : TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white70 : const Color(0xff000000),
-                    ),
-              key: ValueKey(value),
-              readOnly: true,
-              decoration: InputDecoration(
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                errorBorder: InputBorder.none,
-                focusedErrorBorder: InputBorder.none,
-                hintText:
-                "${translationService.getCached("Choose")} ${translationService.getCached(label)}",
-                hintStyle: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w400,
-                  color: isDark ? Colors.white54 : Colors.grey[600],
-                  fontStyle: FontStyle.italic,
-                ),
-                prefixIcon: Icon(
-                  HugeIcons.strokeRoundedCalendar03,
-                  color: isDark ? Colors.white70 : const Color(0xff7F7F7F),
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(
-                    color: Colors.transparent,
-                    width: 1.5,
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: BorderSide(
-                    color: isDark ? Colors.white : AppStyle.primaryColor,
-                    width: 2,
-                  ),
+          onDateChanged?.call(formatted);
+        },
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 11),
+          decoration: BoxDecoration(
+            color: isDark ? Colors.grey[850] : const Color(0xFFF2F4F6),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isDark ? Colors.grey[700]! : Colors.transparent,
+            ),
+          ),
+          child: Row(
+            children: [
+              MoboCalendarIcon(
+                size: 20,
+                color: isDark ? Colors.white : Colors.grey[700]!,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  isEmpty
+                      ? (translationService.getCached("Choose Checkout Time") ??
+                            "Choose Checkout Time")
+                      : value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: isEmpty
+                      ? TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w400,
+                          color: isDark ? Colors.white54 : Colors.grey[600],
+                        )
+                      : TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF101010),
+                        ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       );
@@ -333,18 +316,13 @@ class AttendanceCreateInfo extends StatelessWidget {
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(
-            color: isDark
-                ? Colors.white24
-                : AppStyle.primaryColor.withOpacity(0.2),
+            color: AppStyle.primaryColor.withOpacity(0.2),
             width: 1.5,
           ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide(
-            color: isDark ? Colors.white : AppStyle.primaryColor,
-            width: 2,
-          ),
+          borderSide: BorderSide(color: AppStyle.primaryColor, width: 2),
         ),
       ),
     );

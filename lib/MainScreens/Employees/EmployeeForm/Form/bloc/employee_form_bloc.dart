@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../services/employee_form_service.dart';
 
 part 'employee_form_event.dart';
@@ -25,8 +26,8 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
   late EmployeeFormService _service;
 
   EmployeeFormBloc({EmployeeFormService? service})
-      : _service = service ?? EmployeeFormService(),
-        super(EmployeeInitial(dropdownFocusNode: FocusNode())) {
+    : _service = service ?? EmployeeFormService(),
+      super(EmployeeInitial(dropdownFocusNode: FocusNode())) {
     on<LoadEmployee>(_onLoadEmployee);
     on<LoadEmployeeDetails>(_onLoadEmployeeDetails);
     on<ToggleEditMode>(_onToggleEditMode);
@@ -56,7 +57,6 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
     on<FormFieldChanged>((event, emit) {
       emit(state.copyWith());
     });
-
   }
 
   @override
@@ -108,39 +108,41 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
     final preservedSkillTypeList = state.skillTypeList;
     final preservedHasPermission = state.hasEditPermission;
 
-    emit(state.copyWith(
-      isLoading: true,
+    emit(
+      state.copyWith(
+        isLoading: true,
 
-      clearMessage: true,
+        clearMessage: true,
 
-      name: '',
-      jobIdIsNull: true,
-      departmentIdIsNull: true,
-      managerIdIsNull: true,
-      coachIdIsNull: true,
-      relatedUserIdIsNull: true,
-      employeeType: '',
-      workEmail: '',
-      workPhone: '',
-      mobilePhone: '',
-      pin: '',
-      badge: '',
-      profileImageBase64: null,
-      employeeDetails: null,
+        name: '',
+        jobIdIsNull: true,
+        departmentIdIsNull: true,
+        managerIdIsNull: true,
+        coachIdIsNull: true,
+        relatedUserIdIsNull: true,
+        employeeType: '',
+        workEmail: '',
+        workPhone: '',
+        mobilePhone: '',
+        pin: '',
+        badge: '',
+        profileImageBase64: null,
+        employeeDetails: null,
 
-      jobList: preservedJobList,
-      departmentList: preservedDepartmentList,
-      managerCoachList: preservedManagerCoachList,
-      userList: preservedUserList,
-      resumeTypeList: preservedResumeTypeList,
-      skillTypeList: preservedSkillTypeList,
-      hasEditPermission: preservedHasPermission,
-    ));
+        jobList: preservedJobList,
+        departmentList: preservedDepartmentList,
+        managerCoachList: preservedManagerCoachList,
+        userList: preservedUserList,
+        resumeTypeList: preservedResumeTypeList,
+        skillTypeList: preservedSkillTypeList,
+        hasEditPermission: preservedHasPermission,
+      ),
+    );
 
     try {
       await _service.initializeClient();
       final hasPermission = await _service.canManageSkills();
-      final details =  await _service.loadEmployeeDetails(event.employeeId);
+      final details = await _service.loadEmployeeDetails(event.employeeId);
 
       if (details == null) {
         emit(
@@ -211,9 +213,9 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
 
   /// Loads dropdown lists (jobs, departments, users, resume types, skill types)
   Future<void> _onLoadEmployeeDetails(
-      LoadEmployeeDetails event,
-      Emitter<EmployeeFormState> emit,
-      ) async {
+    LoadEmployeeDetails event,
+    Emitter<EmployeeFormState> emit,
+  ) async {
     emit(state.copyWith(isLoading: true, clearMessage: true));
 
     try {
@@ -229,12 +231,12 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
         _service.fetchSkillType(),
       ]);
 
-      final jobList        = results[0] as List<Map<String, dynamic>>;
+      final jobList = results[0] as List<Map<String, dynamic>>;
       final departmentList = results[1] as List<Map<String, dynamic>>;
-      final managerList    = results[2] as List<Map<String, dynamic>>;
-      final userList       = results[3] as List<Map<String, dynamic>>;
+      final managerList = results[2] as List<Map<String, dynamic>>;
+      final userList = results[3] as List<Map<String, dynamic>>;
       final resumeTypeList = results[4] as List<Map<String, dynamic>>;
-      final skillTypeList  = results[5] as List<Map<String, dynamic>>;
+      final skillTypeList = results[5] as List<Map<String, dynamic>>;
 
       emit(
         state.copyWith(
@@ -345,6 +347,10 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
 
     try {
       await _service.initializeClient();
+      final prefs = await SharedPreferences.getInstance();
+      final majorVersion = parseMajorVersion(
+        prefs.getString('serverVersion') ?? '0',
+      );
 
       final data = {
         'name': state.nameController.text,
@@ -355,11 +361,16 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
         'mobile_phone': state.mobilePhoneController.text,
         'parent_id': state.managerId,
         'coach_id': state.coachId,
-        'employee_type': state.employeeType,
+        if (majorVersion < 20) 'employee_type': state.employeeType,
         'user_id': state.relatedUserId,
         'image_1920': state.profileImageBase64,
         if (state.pinController.text != 'N/A') 'pin': state.pinController.text,
-        'barcode': state.badgeController.text,
+        // An empty Badge ID must be sent as `false` (no badge). Sending an
+        // empty string stores "" on the employee, and every other employee
+        // without a badge then clashes with it on the unique-badge rule.
+        'barcode': state.badgeController.text.trim().isEmpty
+            ? false
+            : state.badgeController.text.trim(),
       };
 
       final response = await _service.updateHrEmployee(
@@ -380,7 +391,6 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
             successMessage: "Employee details updated successfully",
           ),
         );
-
       } else {
         emit(
           state.copyWith(
@@ -423,7 +433,7 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
           ),
         );
       } else {
-        emit(state.copyWith(errorMessage: error));
+        emit(state.copyWith(isSaving: false, errorMessage: error));
       }
     } catch (e) {
       emit(
@@ -441,7 +451,7 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
     AddResumeLine event,
     Emitter<EmployeeFormState> emit,
   ) async {
-    emit(state.copyWith(clearMessage: true));
+    emit(state.copyWith(isSaving: true, clearMessage: true));
 
     try {
       await _service.initializeClient();
@@ -452,16 +462,18 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
         );
         emit(
           state.copyWith(
+            isSaving: false,
             employeeDetails: updated,
             successMessage: "Resume line added successfully",
           ),
         );
       } else {
-        emit(state.copyWith(errorMessage: error));
+        emit(state.copyWith(isSaving: false, errorMessage: error));
       }
     } catch (e) {
       emit(
         state.copyWith(
+          isSaving: false,
           errorMessage: "Failed to add resume line, Please try again later.",
         ),
       );
@@ -472,7 +484,7 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
     UpdateResumeLine event,
     Emitter<EmployeeFormState> emit,
   ) async {
-    emit(state.copyWith(clearMessage: true));
+    emit(state.copyWith(isSaving: true, clearMessage: true));
 
     try {
       await _service.initializeClient();
@@ -482,17 +494,18 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
           state.employeeDetails!['id'],
         );
 
-        emit(state.copyWith(employeeDetails: updated));
+        emit(state.copyWith(employeeDetails: updated, isSaving: false));
 
         emit(
           state.copyWith(successMessage: "Resume line updated successfully"),
         );
       } else {
-        emit(state.copyWith(errorMessage: error));
+        emit(state.copyWith(isSaving: false, errorMessage: error));
       }
     } catch (e) {
       emit(
         state.copyWith(
+          isSaving: false,
           errorMessage: "Failed to update resume line, Please try again later",
         ),
       );
@@ -534,7 +547,7 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
     AddSkill event,
     Emitter<EmployeeFormState> emit,
   ) async {
-    emit(state.copyWith(clearMessage: true));
+    emit(state.copyWith(isSaving: true, clearMessage: true));
 
     try {
       await _service.initializeClient();
@@ -543,14 +556,15 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
         final updated = await _service.loadEmployeeDetails(
           state.employeeDetails!['id'],
         );
-        emit(state.copyWith(employeeDetails: updated));
+        emit(state.copyWith(employeeDetails: updated, isSaving: false));
         emit(state.copyWith(successMessage: "Skill added successfully"));
       } else {
-        emit(state.copyWith(errorMessage: error));
+        emit(state.copyWith(isSaving: false, errorMessage: error));
       }
     } catch (e) {
       emit(
         state.copyWith(
+          isSaving: false,
           errorMessage: "Failed to add skill, Please try again later.",
         ),
       );
@@ -561,7 +575,7 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
     UpdateSkill event,
     Emitter<EmployeeFormState> emit,
   ) async {
-    emit(state.copyWith(clearMessage: true));
+    emit(state.copyWith(isSaving: true, clearMessage: true));
 
     try {
       await _service.initializeClient();
@@ -573,14 +587,15 @@ class EmployeeFormBloc extends Bloc<EmployeeFormEvent, EmployeeFormState> {
         final updated = await _service.loadEmployeeDetails(
           state.employeeDetails!['id'],
         );
-        emit(state.copyWith(employeeDetails: updated));
+        emit(state.copyWith(employeeDetails: updated, isSaving: false));
         emit(state.copyWith(successMessage: "Skill updated successfully"));
       } else {
-        emit(state.copyWith(errorMessage: error));
+        emit(state.copyWith(isSaving: false, errorMessage: error));
       }
     } catch (e) {
       emit(
         state.copyWith(
+          isSaving: false,
           errorMessage: "Failed to update skill, Please try again later.",
         ),
       );
