@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../../CommonWidgets/core/language/translate_widget.dart';
 import '../../../../../../CommonWidgets/globals.dart';
+import '../../../../../../CommonWidgets/shared/widgets/card_heading_divider.dart';
 
 /// Visual hierarchy widget that displays an employee's reporting chain (manager → grand-manager → etc.).
 ///
@@ -36,6 +37,8 @@ class OrganizationChart extends StatelessWidget {
             color: isDark ? Colors.white : const Color(0xFF1A1A1A),
           ),
         ),
+        const SizedBox(height: 18),
+        CardHeadingDivider(isDark: isDark, inset: 20),
         const SizedBox(height: 16),
 
         // Render each level in the hierarchy
@@ -123,7 +126,7 @@ class OrganizationChart extends StatelessWidget {
               ),
 
               // Extra spacing after the employee (first) node
-              if (index == 0) const SizedBox(height: 16),
+              if (index == 0 && !isLast) const SizedBox(height: 16),
             ],
           );
         }),

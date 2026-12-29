@@ -1,4 +1,4 @@
-platform :ios, '17.0'
+platform :ios, '15.5'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
@@ -38,8 +38,36 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
-    target.build_configurations.each do |config|
-      config.build_settings['EXCLUDED_ARCHS[sdk=iphonesimulator*]'] = 'arm64'
+  end
+
+  # LiteRt and LiteRtMetalAccelerator ship without PrivacyInfo.xcprivacy.
+  # Apple requires privacy manifests in all embedded frameworks (since May 2024).
+  privacy_manifest_content = <<~PLIST
+    <?xml version="1.0" encoding="UTF-8"?>
+    <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+    <plist version="1.0">
+    <dict>
+      <key>NSPrivacyTracking</key>
+      <false/>
+      <key>NSPrivacyTrackingDomains</key>
+      <array/>
+      <key>NSPrivacyCollectedDataTypes</key>
+      <array/>
+      <key>NSPrivacyAccessedAPITypes</key>
+      <array/>
+    </dict>
+    </plist>
+  PLIST
+
+  %w[LiteRt LiteRtMetalAccelerator].each do |fw|
+    Dir.glob(File.join(Dir.home, '.pub-cache', 'hosted', 'pub.dev',
+                       'flutter_litert-*', 'ios', "#{fw}.xcframework",
+                       '**', "#{fw}.framework")).each do |fw_path|
+      privacy_path = File.join(fw_path, 'PrivacyInfo.xcprivacy')
+      unless File.exist?(privacy_path)
+        File.write(privacy_path, privacy_manifest_content)
+        puts "[Podfile] Added PrivacyInfo.xcprivacy to #{fw}.framework"
+      end
     end
   end
 end

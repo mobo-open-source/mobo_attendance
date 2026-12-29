@@ -9,7 +9,6 @@ import '../../../LoginPages/credetials/services/storage_service.dart';
 /// - Loads saved locale from storage on app start
 /// - Updates locale and saves user preference
 class LocaleProvider extends ChangeNotifier {
-
   /// Default locale is English (US) until user preference is loaded.
   Locale _locale = const Locale('en', 'US');
 
