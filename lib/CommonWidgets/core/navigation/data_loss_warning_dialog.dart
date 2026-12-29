@@ -34,99 +34,83 @@ class DataLossWarningDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = AppStyle.primaryColor;
 
-    /// Primary color adapts for dark mode contrast
-    final primaryColor = isDark?Colors.white: AppStyle.primaryColor;
-
+    // Same design as the Mobo Events "back" dialog.
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      backgroundColor: isDark ? Colors.grey[900] : Colors.white,
+      backgroundColor: isDark ? Colors.grey[850] : Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(25),
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            /// Warning Icon Container
             Container(
+              height: 60,
+              width: 60,
               decoration: BoxDecoration(
-                color: isDark ? primaryColor : primaryColor.withOpacity(0.1),
+                color: isDark
+                    ? Colors.orangeAccent
+                    : Colors.orangeAccent.withAlpha(30),
                 shape: BoxShape.circle,
               ),
-              padding: const EdgeInsets.all(16),
-              child: Icon(
-                HugeIcons.strokeRoundedAlert02,
-                color: isDark ? Colors.black : primaryColor,
-                size: 32,
+              padding: const EdgeInsets.all(12),
+              child: HugeIcon(
+                icon: HugeIcons.strokeRoundedAlert02,
+                color: isDark ? Colors.white : Colors.orangeAccent,
               ),
             ),
-            const SizedBox(height: 20),
-            /// Title Text
+            const SizedBox(height: 10),
             Text(
               title,
               style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w600,
-                color: isDark ? Colors.white : Colors.black87,
+                fontWeight: FontWeight.w800,
+                color: isDark ? Colors.white : Colors.black,
               ),
             ),
-            const SizedBox(height: 12),
-            /// Message Text
+            const SizedBox(height: 10),
             Text(
               message,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 14,
-                color: isDark ? Colors.grey[300]! : Colors.grey[700]!,
+                color: isDark ? Colors.white : Colors.grey.shade700,
               ),
             ),
-            const SizedBox(height: 24),
-            /// Action Buttons Row
+            const SizedBox(height: 20),
             Row(
               children: [
-                /// Cancel Button (Stay / Keep Editing)
                 Expanded(
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(120, 40),
+                      backgroundColor: isDark ? Colors.grey[850] : Colors.white,
+                      side: BorderSide(color: primaryColor),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(
-                          color: isDark ? Colors.grey[600]! : Colors.grey[300]!,
-                        ),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                     onPressed: () => Navigator.pop(context, false),
                     child: Text(
                       cancelText,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: isDark ? Colors.grey[300]! : Colors.grey[700]!,
-                      ),
+                      style: TextStyle(color: primaryColor),
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                /// Confirm Button (Leave / Discard)
+                const SizedBox(width: 20),
                 Expanded(
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
+                      minimumSize: const Size(120, 40),
                       backgroundColor: primaryColor,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(10),
                       ),
                     ),
                     onPressed: () => Navigator.pop(context, true),
                     child: Text(
                       confirmText,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: isDark ? Colors.black : Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: const TextStyle(color: Colors.white),
                     ),
                   ),
                 ),
@@ -157,6 +141,7 @@ class DataLossWarningDialog extends StatelessWidget {
   }) {
     return showDialog<bool>(
       context: context,
+
       /// Prevents closing dialog by tapping outside
       barrierDismissible: false,
       builder: (_) => DataLossWarningDialog(

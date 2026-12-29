@@ -9,8 +9,8 @@ class WorkInfoBloc extends Bloc<WorkInfoEvent, WorkInfoState> {
   late WorkInfoService _service;
 
   WorkInfoBloc({WorkInfoService? service})
-      : _service = service ?? WorkInfoService(),
-        super(WorkInfoInitial()) {
+    : _service = service ?? WorkInfoService(),
+      super(WorkInfoInitial()) {
     on<LoadWorkInfo>(_onLoadWorkInfo);
     on<LoadWorkInfoDetails>(_onLoadWorkInfoDetails);
     on<ToggleEditMode>(_onToggleEditMode);
@@ -27,11 +27,6 @@ class WorkInfoBloc extends Bloc<WorkInfoEvent, WorkInfoState> {
     LoadWorkInfo event,
     Emitter<WorkInfoState> emit,
   ) async {
-    final preservedAddressList = state.addressList;
-    final preservedLocationList = state.locationList;
-    final preservedExpenseList = state.expenseList;
-    final preservedWorkingHoursList = state.workingHoursList;
-    final preservedTimeZoneList = state.timeZoneList;
     emit(
       state.copyWith(
         isLoading: true,
@@ -41,12 +36,6 @@ class WorkInfoBloc extends Bloc<WorkInfoEvent, WorkInfoState> {
         isExpense: true,
         isWorkHour: true,
         isTz: true,
-
-        addressList: preservedAddressList,
-        locationList: preservedLocationList,
-        expenseList: preservedExpenseList,
-        workingHoursList: preservedWorkingHoursList,
-        timeZoneList: preservedTimeZoneList,
       ),
     );
 
@@ -95,12 +84,6 @@ class WorkInfoBloc extends Bloc<WorkInfoEvent, WorkInfoState> {
         state.copyWith(
           hasEditPermission: hasPermission,
 
-          addressList: preservedAddressList,
-          locationList: preservedLocationList,
-          expenseList: preservedExpenseList,
-          workingHoursList: preservedWorkingHoursList,
-          timeZoneList: preservedTimeZoneList,
-
           employeeDetails: employeeDetails,
           addressDetails: addressDetails,
           selectedAddressId: initialAddressId,
@@ -116,13 +99,7 @@ class WorkInfoBloc extends Bloc<WorkInfoEvent, WorkInfoState> {
       emit(
         state.copyWith(
           isLoading: false,
-          errorMessage: 'Failed to load data: $e',
-
-          addressList: preservedAddressList,
-          locationList: preservedLocationList,
-          expenseList: preservedExpenseList,
-          workingHoursList: preservedWorkingHoursList,
-          timeZoneList: preservedTimeZoneList,
+          errorMessage: 'Failed to load data. Please try again.',
         ),
       );
     }
@@ -158,7 +135,7 @@ class WorkInfoBloc extends Bloc<WorkInfoEvent, WorkInfoState> {
       emit(
         state.copyWith(
           isLoading: false,
-          errorMessage: 'Failed to load data: $e',
+          errorMessage: 'Failed to load data. Please try again.',
         ),
       );
     }

@@ -17,7 +17,6 @@ part 'attendance_form_state.dart';
 ///
 /// Events handled by this bloc:
 /// - [InitializeAttendance]: Fetches a specific attendance record and formats its worked hours.
-/// - [InitializeAttendanceDetails]: Fetches the list of employees and initializes client access details.
 /// - [ToggleEditMode]: Enables editing mode for the attendance form.
 /// - [CancelEdit]: Cancels editing mode and reverts form changes.
 /// - [SaveAttendance]: Saves updates to an attendance record, handles success and error states.
@@ -40,7 +39,6 @@ class AttendanceFormBloc
     : _service = service ?? AttendanceFormService(),
       super(AttendanceFormInitial()) {
     on<InitializeAttendance>(_onInitialize);
-    on<InitializeAttendanceDetails>(_onInitializeDetails);
     on<ToggleEditMode>(_onToggleEdit);
     on<CancelEdit>(_onCancelEdit);
     on<SaveAttendance>(_onSaveAttendance);
@@ -51,6 +49,15 @@ class AttendanceFormBloc
   /// Fetches the attendance record with the provided [event.attendanceId],
   /// checks user access, formats worked hours, and emits
   /// [AttendanceFormLoaded] state or [AttendanceFormError] on failure.
+  /// The employee choices for editing, or null if they can't be loaded.
+  Future<List<Map<String, dynamic>>?> _loadEmployees() async {
+    try {
+      return await _service.fetchEmployees();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _onInitialize(
     InitializeAttendance event,
     Emitter<AttendanceFormState> emit,
@@ -71,6 +78,7 @@ class AttendanceFormBloc
     try {
       final hasAccess = await _service.canManageSkills();
       final attendanceData = await _service.fetchAttendance(event.attendanceId);
+      final employees = await _loadEmployees() ?? preservedEmployees;
 
       if (attendanceData.isEmpty) {
         return emit(const AttendanceFormError('No attendance record found'));
@@ -85,7 +93,7 @@ class AttendanceFormBloc
       emit(
         AttendanceFormLoaded(
           record: record,
-          employees: preservedEmployees,
+          employees: employees,
           hasEditAccess: hasAccess,
           formattedHours: formatted,
           imageUrl: imageUrl,
@@ -94,36 +102,6 @@ class AttendanceFormBloc
               : null,
         ),
       );
-    } catch (e) {
-      emit(
-        const AttendanceFormError(
-          "Something went wrong, please visit again later",
-        ),
-      );
-    }
-  }
-
-  /// Handles the [InitializeAttendanceDetails] event.
-  ///
-  /// Fetches the list of employees and determines whether the current user
-  /// has edit access. Updates state accordingly.
-  Future<void> _onInitializeDetails(
-    InitializeAttendanceDetails event,
-    Emitter<AttendanceFormState> emit,
-  ) async {
-    try {
-      await _service.initializeClient();
-      final hasAccess = await _service.canManageSkills();
-      final employees = await _service.fetchEmployees();
-
-      if (state is AttendanceFormLoaded) {
-        final current = state as AttendanceFormLoaded;
-        emit(current.copyWith(employees: employees, hasEditAccess: hasAccess));
-      } else {
-        emit(
-          AttendanceFormLoaded(employees: employees, hasEditAccess: hasAccess),
-        );
-      }
     } catch (e) {
       emit(
         const AttendanceFormError(
@@ -186,15 +164,13 @@ class AttendanceFormBloc
       final data = {
         'employee_id': event.employeeId,
         'check_in':
-            (event.checkIn == null ||
-                event.checkIn == 'false' ||
+            (event.checkIn == 'false' ||
                 event.checkIn == false ||
                 event.checkIn.isEmpty)
             ? null
             : toOdooUtc(event.checkIn),
         'check_out':
-            (event.checkOut == null ||
-                event.checkOut == 'false' ||
+            (event.checkOut == 'false' ||
                 event.checkOut == false ||
                 event.checkOut.isEmpty)
             ? null

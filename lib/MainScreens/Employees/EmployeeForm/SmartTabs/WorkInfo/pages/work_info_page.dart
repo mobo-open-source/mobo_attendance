@@ -1,8 +1,8 @@
+import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_dropdown_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:hugeicons/hugeicons.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 
@@ -11,7 +11,9 @@ import '../../../../../../CommonWidgets/core/navigation/data_loss_warning_dialog
 import '../../../../../../CommonWidgets/core/providers/language_provider.dart';
 import '../../../../../../CommonWidgets/globals.dart';
 import '../../../../../../CommonWidgets/shared/widgets/snackbar.dart';
+import '../../../../../../CommonWidgets/shared/widgets/card_heading_divider.dart';
 import '../bloc/work_info_bloc.dart';
+import '../../../../../../CommonWidgets/shared/widgets/mobo_saving_dialog.dart';
 import '../services/work_info_service.dart';
 import '../widgets/organization_chart.dart';
 import '../widgets/work_info_row.dart';
@@ -173,13 +175,13 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
                 return Stack(
                   children: [
                     SingleChildScrollView(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           // Location Card (work address + location)
                           Container(
-                            margin: const EdgeInsets.only(bottom: 24),
+                            margin: const EdgeInsets.only(bottom: 16),
                             decoration: BoxDecoration(
                               color: isDark ? Colors.grey[850] : Colors.white,
                               borderRadius: BorderRadius.circular(16),
@@ -198,7 +200,7 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
                           // Approvers Card (only in view mode)
                           if (!state.isEditing) ...[
                             Container(
-                              margin: const EdgeInsets.only(bottom: 24),
+                              margin: const EdgeInsets.only(bottom: 16),
                               decoration: BoxDecoration(
                                 color: isDark ? Colors.grey[850] : Colors.white,
                                 borderRadius: BorderRadius.circular(16),
@@ -217,7 +219,7 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
                           ],
                           // Schedule Card (working hours + timezone)
                           Container(
-                            margin: const EdgeInsets.only(bottom: 24),
+                            margin: const EdgeInsets.only(bottom: 16),
                             decoration: BoxDecoration(
                               color: isDark ? Colors.grey[850] : Colors.white,
                               borderRadius: BorderRadius.circular(16),
@@ -236,7 +238,7 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
                           // Organization Chart (if available)
                           if (state.orgChartList != []) ...[
                             Container(
-                              margin: const EdgeInsets.only(bottom: 24),
+                              margin: const EdgeInsets.only(bottom: 16),
                               decoration: BoxDecoration(
                                 color: isDark ? Colors.grey[850] : Colors.white,
                                 borderRadius: BorderRadius.circular(16),
@@ -251,7 +253,12 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
                                 ],
                               ),
                               child: Padding(
-                                padding: const EdgeInsets.all(20.0),
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  20,
+                                  20,
+                                  22,
+                                ),
                                 child: OrganizationChart(
                                   chain: state.orgChartList,
                                 ),
@@ -271,12 +278,8 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
                                         );
                                       },
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: isDark
-                                      ? Colors.white
-                                      : AppStyle.primaryColor,
-                                  foregroundColor: isDark
-                                      ? Colors.black
-                                      : Colors.white,
+                                  backgroundColor: AppStyle.primaryColor,
+                                  foregroundColor: Colors.white,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
                                   ),
@@ -293,27 +296,25 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
                                 child: tr(
                                   "Save Changes",
                                   style: TextStyle(
-                                    color: isDark ? Colors.black : Colors.white,
+                                    color: Colors.white,
                                     fontWeight: FontWeight.w600,
                                     fontSize: 16,
                                   ),
                                 ),
                               ),
                             ),
+                            const SizedBox(height: 16),
                           ],
                         ],
                       ),
                     ),
                     // Loading overlay during save
-                    if (state.isSaving)
-                      Center(
-                        child: LoadingAnimationWidget.fourRotatingDots(
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? Colors.white
-                              : AppStyle.primaryColor,
-                          size: 60,
-                        ),
-                      ),
+                    MoboSavingGate(
+                      isSaving: state.isSaving,
+                      title: 'Updating Work Information',
+                      message:
+                          'Please wait while we update the work information',
+                    ),
                   ],
                 );
               },
@@ -408,35 +409,11 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
                       );
                     },
 
-                    popupProps: PopupProps.menu(
-                      showSearchBox: true,
-                      menuProps: MenuProps(
-                        backgroundColor: isDark
-                            ? Colors.grey[900]
-                            : Colors.grey[50],
-                        elevation: 12,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      searchFieldProps: TextFieldProps(
-                        decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          errorBorder: InputBorder.none,
-                          focusedErrorBorder: InputBorder.none,
-                          hintText: "Search Employee",
-                          hintStyle: TextStyle(
-                            fontWeight: FontWeight.w400,
-                            color: isDark ? Colors.white54 : Colors.grey[600],
-                            fontStyle: FontStyle.italic,
-                          ),
-                          prefixIcon: Icon(Icons.search),
-                          border: OutlineInputBorder(),
-                        ),
-                      ),
+                    compareFn: (a, b) => a['id'] == b['id'],
+                    popupProps: MoboDropdownStyle.popupProps(
+                      isDark: isDark,
+                      searchHint: "Search Employee",
+                      itemLabel: (item) => item['name'] ?? '',
                     ),
                     items: state.addressList,
                     itemAsString: (item) => item['name'] ?? '',
@@ -473,6 +450,13 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
                         );
                       }
                     },
+                    dropdownButtonProps: DropdownButtonProps(
+                      icon: HugeIcon(
+                        icon: HugeIcons.strokeRoundedArrowDown01,
+                        size: 22,
+                        color: isDark ? Colors.white : Colors.grey[700]!,
+                      ),
+                    ),
                     dropdownDecoratorProps: DropDownDecoratorProps(
                       dropdownSearchDecoration: _dropdownDecoration(
                         context,
@@ -534,7 +518,7 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
       );
     else
       return Padding(
-        padding: const EdgeInsets.all(20.0),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -546,6 +530,8 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
                 color: isDark ? Colors.white : const Color(0xFF1A1A1A),
               ),
             ),
+            const SizedBox(height: 18),
+            CardHeadingDivider(isDark: isDark, inset: 20),
             const SizedBox(height: 20),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -672,7 +658,7 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
       );
     else
       return Padding(
-        padding: const EdgeInsets.all(20.0),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -684,6 +670,8 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
                 color: isDark ? Colors.white : const Color(0xFF1A1A1A),
               ),
             ),
+            const SizedBox(height: 18),
+            CardHeadingDivider(isDark: isDark, inset: 20),
             const SizedBox(height: 20),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -811,7 +799,7 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
       );
     } else {
       return Padding(
-        padding: const EdgeInsets.all(20.0),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -823,6 +811,8 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
                 color: isDark ? Colors.white : const Color(0xFF1A1A1A),
               ),
             ),
+            const SizedBox(height: 18),
+            CardHeadingDivider(isDark: isDark, inset: 20),
             const SizedBox(height: 20),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -903,10 +893,7 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: BorderSide(
-          color: isDark ? Colors.white : AppStyle.primaryColor,
-          width: 2,
-        ),
+        borderSide: BorderSide(color: AppStyle.primaryColor, width: 2),
       ),
     );
   }
@@ -1044,7 +1031,10 @@ class _WorkInfoPageState extends State<WorkInfoPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        if (name.isNotEmpty) ...[_addressText(name, isDark), SizedBox(height: 5)],
+        if (name.isNotEmpty) ...[
+          _addressText(name, isDark),
+          SizedBox(height: 5),
+        ],
         if (street.isNotEmpty) ...[
           _addressText(street, isDark),
           SizedBox(height: 5),

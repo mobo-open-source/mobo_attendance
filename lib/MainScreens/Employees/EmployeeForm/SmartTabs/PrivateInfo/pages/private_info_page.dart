@@ -3,9 +3,9 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../../../../../CommonWidgets/shared/widgets/mobo_saving_dialog.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hugeicons/hugeicons.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 
@@ -241,7 +241,7 @@ class PrivateInfoView extends StatelessWidget {
                   (c) => c['id'] == state.selectedPrivateStateId,
                   orElse: () => {},
                 );
-                return country?['name'] ?? 'N/A';
+                return country['name'] ?? 'N/A';
               })(),
               isEditing: state.isEditing,
               dropdownItems: state.states,
@@ -276,7 +276,7 @@ class PrivateInfoView extends StatelessWidget {
                   (c) => c['id'] == state.selectedPrivateCountryId,
                   orElse: () => {},
                 );
-                return country?['name'] ?? 'N/A';
+                return country['name'] ?? 'N/A';
               })(),
               isEditing: state.isEditing,
               dropdownItems: state.countries,
@@ -323,10 +323,7 @@ class PrivateInfoView extends StatelessWidget {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: BorderSide(
-          color: isDark ? Colors.white : AppStyle.primaryColor,
-          width: 2,
-        ),
+        borderSide: BorderSide(color: AppStyle.primaryColor, width: 2),
       ),
     );
   }
@@ -430,9 +427,9 @@ class PrivateInfoView extends StatelessWidget {
     return WillPopScope(
       onWillPop: () => _handleBack(context),
       child: Scaffold(
-        backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+        backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
         appBar: AppBar(
-          backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+          backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
           title: BlocBuilder<PrivateInfoBloc, PrivateInfoState>(
             builder: (context, state) {
               return Text(
@@ -587,10 +584,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Email",
                                       value:
                                           (state
-                                                  .privateEmailController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .privateEmailController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.privateEmailController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -613,10 +609,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Phone",
                                       value:
                                           (state
-                                                  .privatePhoneController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .privatePhoneController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.privatePhoneController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -640,10 +635,10 @@ class PrivateInfoView extends StatelessWidget {
                                       value:
                                           (details!['bank_account_id']
                                                   is List &&
-                                              details!['bank_account_id']
+                                              details['bank_account_id']
                                                       .length >
                                                   1)
-                                          ? details!['bank_account_id'][1]
+                                          ? details['bank_account_id'][1]
                                           : 'N/A',
                                       isEditing: state.isEditing,
                                       dropdownItems: state.banks,
@@ -712,10 +707,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Home-Work Distance",
                                       value:
                                           (state
-                                                  .kmHomeWorkController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .kmHomeWorkController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.kmHomeWorkController.text
                                           : '0',
                                       isEditing: state.isEditing,
@@ -739,10 +733,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Private Car Plate",
                                       value:
                                           (state
-                                                  .privateCarPlateController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .privateCarPlateController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.privateCarPlateController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -849,10 +842,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Identification No",
                                       value:
                                           (state
-                                                  .identificationIdController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .identificationIdController
+                                              .text
+                                              .isNotEmpty)
                                           ? state
                                                 .identificationIdController
                                                 .text
@@ -878,10 +870,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "SSN No",
                                       value:
                                           (state
-                                                  .ssnIdController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .ssnIdController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.ssnIdController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -904,10 +895,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Passport No",
                                       value:
                                           (state
-                                                  .passportIdController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .passportIdController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.passportIdController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -930,10 +920,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Date of Birth",
                                       value:
                                           (state
-                                                  .birthdayController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .birthdayController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.birthdayController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -997,10 +986,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Place of Birth",
                                       value:
                                           (state
-                                                  .placeOfBirthController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .placeOfBirthController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.placeOfBirthController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -1159,10 +1147,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Spouse Complete Name",
                                       value:
                                           (state
-                                                  .spouseNameController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .spouseNameController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.spouseNameController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -1185,10 +1172,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Spouse Birthdate",
                                       value:
                                           (state
-                                                  .spouseBirthdayController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .spouseBirthdayController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.spouseBirthdayController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -1213,10 +1199,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Number of Dependent Children",
                                       value:
                                           (state
-                                                  .childrenController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .childrenController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.childrenController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -1336,10 +1321,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Field of Study",
                                       value:
                                           (state
-                                                  .studyFieldController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .studyFieldController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.studyFieldController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -1362,10 +1346,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "School",
                                       value:
                                           (state
-                                                  .studySchoolController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .studySchoolController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.studySchoolController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -1440,10 +1423,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Visa No",
                                       value:
                                           (state
-                                                  .visaNoController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .visaNoController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.visaNoController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -1465,10 +1447,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Work Permit No",
                                       value:
                                           (state
-                                                  .permitNoController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .permitNoController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.permitNoController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -1491,10 +1472,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Visa Expiration Date",
                                       value:
                                           (state
-                                                  .visaExpireController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .visaExpireController
+                                              .text
+                                              .isNotEmpty)
                                           ? state.visaExpireController.text
                                           : 'N/A',
                                       isEditing: state.isEditing,
@@ -1518,10 +1498,9 @@ class PrivateInfoView extends StatelessWidget {
                                       label: "Work Permit Expiration Date",
                                       value:
                                           (state
-                                                  .workPermitExpireController
-                                                  .text
-                                                  ?.isNotEmpty ??
-                                              false)
+                                              .workPermitExpireController
+                                              .text
+                                              .isNotEmpty)
                                           ? state
                                                 .workPermitExpireController
                                                 .text
@@ -1575,12 +1554,8 @@ class PrivateInfoView extends StatelessWidget {
                                     SavePrivateInfo(employeeId),
                                   ),
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: isDark
-                                  ? Colors.white
-                                  : AppStyle.primaryColor,
-                              foregroundColor: isDark
-                                  ? Colors.black
-                                  :Colors.white,
+                              backgroundColor: AppStyle.primaryColor,
+                              foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
@@ -1597,7 +1572,7 @@ class PrivateInfoView extends StatelessWidget {
                             child: tr(
                               "Save Changes",
                               style: TextStyle(
-                                color: isDark ? Colors.black : Colors.white,
+                                color: Colors.white,
                                 fontWeight: FontWeight.w600,
                                 fontSize: 16,
                               ),
@@ -1607,13 +1582,12 @@ class PrivateInfoView extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (state.isSaving)
-                    Center(
-                      child: LoadingAnimationWidget.fourRotatingDots(
-                        color: isDark ? Colors.white : AppStyle.primaryColor,
-                        size: 60,
-                      ),
-                    ),
+                  MoboSavingGate(
+                    isSaving: state.isSaving,
+                    title: 'Updating Private Information',
+                    message:
+                        'Please wait while we update the private information',
+                  ),
                 ],
               );
             } else {
@@ -1698,10 +1672,9 @@ class PrivateInfoView extends StatelessWidget {
                                         Expanded(
                                           child: Text(
                                             (state
-                                                        .privateEmailController
-                                                        .text
-                                                        ?.isNotEmpty ??
-                                                    false)
+                                                    .privateEmailController
+                                                    .text
+                                                    .isNotEmpty)
                                                 ? state
                                                       .privateEmailController
                                                       .text
@@ -1734,10 +1707,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .privatePhoneController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .privatePhoneController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state
                                                     .privatePhoneController
                                                     .text
@@ -1770,10 +1742,10 @@ class PrivateInfoView extends StatelessWidget {
                                         Text(
                                           (details!['bank_account_id']
                                                       is List &&
-                                                  details!['bank_account_id']
+                                                  details['bank_account_id']
                                                           .length >
                                                       1)
-                                              ? details!['bank_account_id'][1]
+                                              ? details['bank_account_id'][1]
                                               : 'N/A',
                                           style: TextStyle(
                                             color: isDark
@@ -1848,10 +1820,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .kmHomeWorkController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .kmHomeWorkController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state.kmHomeWorkController.text
                                               : '0',
                                           style: TextStyle(
@@ -1881,10 +1852,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .privateCarPlateController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .privateCarPlateController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state
                                                     .privateCarPlateController
                                                     .text
@@ -1987,10 +1957,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .identificationIdController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .identificationIdController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state
                                                     .identificationIdController
                                                     .text
@@ -2023,10 +1992,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .ssnIdController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .ssnIdController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state.ssnIdController.text
                                               : 'N/A',
                                           style: TextStyle(
@@ -2057,10 +2025,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .passportIdController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .passportIdController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state.passportIdController.text
                                               : 'N/A',
                                           style: TextStyle(
@@ -2091,10 +2058,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .birthdayController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .birthdayController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state.birthdayController.text
                                               : 'N/A',
                                           style: TextStyle(
@@ -2161,10 +2127,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .placeOfBirthController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .placeOfBirthController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state
                                                     .placeOfBirthController
                                                     .text
@@ -2308,10 +2273,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .spouseNameController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .spouseNameController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state.spouseNameController.text
                                               : 'N/A',
                                           style: TextStyle(
@@ -2342,10 +2306,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .spouseBirthdayController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .spouseBirthdayController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state
                                                     .spouseBirthdayController
                                                     .text
@@ -2378,10 +2341,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .childrenController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .childrenController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state.childrenController.text
                                               : 'N/A',
                                           style: TextStyle(
@@ -2488,10 +2450,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .studyFieldController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .studyFieldController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state.studyFieldController.text
                                               : 'N/A',
                                           style: TextStyle(
@@ -2522,10 +2483,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .studySchoolController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .studySchoolController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state.studySchoolController.text
                                               : 'N/A',
                                           style: TextStyle(
@@ -2594,10 +2554,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .visaNoController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .visaNoController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state.visaNoController.text
                                               : 'N/A',
                                           style: TextStyle(
@@ -2628,10 +2587,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .permitNoController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .permitNoController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state.permitNoController.text
                                               : 'N/A',
                                           style: TextStyle(
@@ -2662,10 +2620,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .visaExpireController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .visaExpireController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state.visaExpireController.text
                                               : 'N/A',
                                           style: TextStyle(
@@ -2696,10 +2653,9 @@ class PrivateInfoView extends StatelessWidget {
                                         ),
                                         Text(
                                           (state
-                                                      .workPermitExpireController
-                                                      .text
-                                                      ?.isNotEmpty ??
-                                                  false)
+                                                  .workPermitExpireController
+                                                  .text
+                                                  .isNotEmpty)
                                               ? state
                                                     .workPermitExpireController
                                                     .text

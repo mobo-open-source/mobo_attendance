@@ -1,12 +1,25 @@
+import '../../../../CommonWidgets/shared/utils/odoo_datetime.dart';
 import 'dart:convert';
+import 'dart:typed_data';
 
-import 'package:geocoding/geocoding.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
 import 'package:odoo_rpc/odoo_rpc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../CommonWidgets/core/company/session/company_session_manager.dart';
+
+/// Thrown when a check-in / check-out is rejected, carrying a user-facing
+/// explanation.
+class AttendanceActionException implements Exception {
+  final String message;
+  AttendanceActionException(this.message);
+
+  @override
+  String toString() => message;
+}
+
+/// Method used to verify a check-in / check-out.
+enum AttendanceMethod { gps, qr, selfie }
 
 /// Service layer responsible for all backend communication related to the
 /// attendance dashboard.
@@ -18,7 +31,6 @@ import '../../../../CommonWidgets/core/company/session/company_session_manager.d
 /// - Statistics (present/absent counts, punctuality, pending leaves)
 /// - Trends (absenteeism last 7 days)
 /// - Profile image loading
-/// - Location + IP collection
 class AttendanceDashboardService {
   /// Extracts the major version number from Odoo's server_version string
   /// (e.g. "18.0" → 18, "16.0+e" → 16)
@@ -44,7 +56,7 @@ class AttendanceDashboardService {
       return await CompanySessionManager.callKwWithCompany({
             'model': 'res.users',
             'method': 'has_group',
-            'args': [userId,'hr_attendance.group_hr_attendance_manager'],
+            'args': [userId, 'hr_attendance.group_hr_attendance_manager'],
             'kwargs': {},
           }) ==
           true;
@@ -59,57 +71,94 @@ class AttendanceDashboardService {
     }
   }
 
-  /// Returns last 7 days absenteeism trend (count + employee IDs per day)
+  /// An open attendance older than this is taken to be a forgotten check-out,
+  /// not a shift still in progress. Matches the 16 hours the "errors" filters use.
+  static const maxShift = Duration(hours: 16);
+
+  /// IDs of the employees who attended on the local day [day].
   ///
-  /// Note: currently counts open attendances as "absent" which may not be accurate
-  Future<List<Map<String, dynamic>>> getAbsenteeismTrendLast7Days() async {
-    try {
-      final today = DateTime.now();
-      final sevenDaysAgo = today.subtract(const Duration(days: 6));
+  /// That is anyone with a check-in or check-out on that day, plus, for the
+  /// current day, anyone still on a shift that started the evening before.
+  @visibleForTesting
+  static Set<int> presentOn(List<dynamic> records, DateTime day, DateTime now) {
+    final start = DateTime(day.year, day.month, day.day);
+    final end = DateTime(day.year, day.month, day.day + 1);
+    final isToday = !now.isBefore(start) && now.isBefore(end);
 
-      final List<String> last7Dates = List.generate(7, (i) {
-        final date = sevenDaysAgo.add(Duration(days: i));
-        return "${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}";
-      });
+    final ids = <int>{};
+    for (final record in records) {
+      final employee = record['employee_id'];
+      final checkIn = parseOdooDateTime(record['check_in']);
+      if (employee is! List || employee.isEmpty || checkIn == null) continue;
+      if (!checkIn.isBefore(end)) continue;
 
-      List<Map<String, dynamic>> trend = [];
+      final checkOut = parseOdooDateTime(record['check_out']);
+      final attended =
+          !checkIn.isBefore(start) ||
+          (checkOut != null
+              ? checkOut.isAfter(start)
+              : isToday && now.difference(checkIn) < maxShift);
+      if (attended) ids.add(employee.first as int);
+    }
+    return ids;
+  }
 
-      for (final dateStr in last7Dates) {
-        final start = "$dateStr 00:00:00";
-        final end = "$dateStr 23:59:59";
-
-        final result = await CompanySessionManager.callKwWithCompany({
+  /// Attendance records that could count towards any day from [from] on.
+  Future<List<dynamic>> _attendancesFrom(DateTime from) async {
+    final since = toOdooDateTime(from);
+    return await CompanySessionManager.callKwWithCompany({
           'model': 'hr.attendance',
           'method': 'search_read',
           'args': [
             [
-              ['check_in', '>=', start],
-              ['check_in', '<=', end],
+              '|',
+              '|',
+              ['check_in', '>=', since],
+              ['check_out', '>=', since],
               ['check_out', '=', false],
             ],
           ],
           'kwargs': {
-            'fields': ['id', 'employee_id'],
+            'fields': ['employee_id', 'check_in', 'check_out'],
           },
-        });
+        })
+        as List<dynamic>;
+  }
 
-        List<int> absentEmployeeIds = [];
-        if (result != null && result is List) {
-          for (final record in result) {
-            if (record['employee_id'] != null) {
-              absentEmployeeIds.add(record['employee_id'][0]);
-            }
-          }
-        }
+  /// Returns last 7 days absenteeism trend (count + employee IDs per day):
+  /// the employees who did not attend on each day.
+  Future<List<Map<String, dynamic>>> getAbsenteeismTrendLast7Days() async {
+    try {
+      final now = DateTime.now();
+      final days = List.generate(
+        7,
+        (i) => DateTime(now.year, now.month, now.day - 6 + i),
+      );
 
-        trend.add({
-          'date': dateStr,
-          'absentCount': absentEmployeeIds.length,
-          'absentEmployeeIds': absentEmployeeIds,
-        });
-      }
+      final employees =
+          await CompanySessionManager.callKwWithCompany({
+                'model': 'hr.employee',
+                'method': 'search_read',
+                'args': [[]],
+                'kwargs': {
+                  'fields': ['id'],
+                },
+              })
+              as List<dynamic>;
+      final records = await _attendancesFrom(days.first);
 
-      return trend;
+      return days.map((day) {
+        final present = presentOn(records, day, now);
+        final absent = [
+          for (final employee in employees)
+            if (!present.contains(employee['id'])) employee['id'] as int,
+        ];
+        return {
+          'date': day.toIso8601String().split('T')[0],
+          'absentCount': absent.length,
+          'absentEmployeeIds': absent,
+        };
+      }).toList();
     } catch (e) {
       return [];
     }
@@ -158,30 +207,18 @@ class AttendanceDashboardService {
     }
   }
 
-  /// Returns count and IDs of employees who currently have an open attendance
-  /// record (check_out = false)
+  /// Returns count and IDs of employees who attended today
   Future<Map<String, dynamic>> getPresentEmployees() async {
     try {
-      final result = await CompanySessionManager.callKwWithCompany({
-        'model': 'hr.attendance',
-        'method': 'read_group',
-        'args': [
-          [
-            ['check_out', '=', false],
-          ],
-          ['employee_id'],
-          ['employee_id'],
-        ],
-        'kwargs': {},
-      });
+      // search_read + dedupe instead of read_group: Odoo 20 changed the
+      // read_group signature/return shape, which broke this count.
+      final now = DateTime.now();
+      final records = await _attendancesFrom(
+        DateTime(now.year, now.month, now.day),
+      );
+      final employeeIds = presentOn(records, now, now).toList();
 
-      final List<dynamic> attendances = result as List<dynamic>;
-
-      final List<int> employeeIds = attendances
-          .map<int>((e) => (e['employee_id'] as List).first as int)
-          .toList();
-
-      return {'count': attendances.length, 'employeeIds': employeeIds};
+      return {'count': employeeIds.length, 'employeeIds': employeeIds};
     } catch (e) {
       throw Exception('Failed to get present employees: $e');
     }
@@ -248,7 +285,7 @@ class AttendanceDashboardService {
       final int majorVersion = parseMajorVersion(version);
 
       List<String> fields;
-      if (majorVersion >= 18){
+      if (majorVersion >= 18) {
         fields = [
           'name',
           'employee_id',
@@ -281,10 +318,7 @@ class AttendanceDashboardService {
             ],
           ],
         ],
-        'kwargs': {
-          'fields': fields,
-          'order': 'request_date_from desc',
-        },
+        'kwargs': {'fields': fields, 'order': 'request_date_from desc'},
       });
 
       return (records as List)
@@ -295,89 +329,123 @@ class AttendanceDashboardService {
     }
   }
 
-  /// Collects current GPS coordinates + approximate country + public IP
-  Future<Map<String, dynamic>> getLocationAndNetworkInfo() async {
-    LocationPermission permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        throw Exception("Location permission denied");
-      }
-    }
-
-    Position position = await Geolocator.getCurrentPosition(
-      desiredAccuracy: LocationAccuracy.high,
-    );
-
-    List<Placemark> placemarks = await placemarkFromCoordinates(
-      position.latitude,
-      position.longitude,
-    );
-
-    String country = placemarks.first.country ?? "Unknown";
-    String ip = "Unknown";
-
-    try {
-      final response = await http.get(
-        Uri.parse("https://api.ipify.org?format=json"),
-      );
-      if (response.statusCode == 200) {
-        ip = jsonDecode(response.body)["ip"];
-      }
-    } catch (_) {}
-
-    return {
-      "latitude": position.latitude,
-      "longitude": position.longitude,
-      "country": country,
-      "ip": ip,
-    };
-  }
-
   /// Creates a new attendance record (check-in)
   ///
   /// Also calls the systray attendance endpoint for real-time tracking
   Future<bool> createAttendanceDetails(Map<String, dynamic> data) async {
+    Object? failure;
     try {
-      final prefs = await SharedPreferences.getInstance();
-      int userId = prefs.getInt('userId') ?? 0;
-
-      final employeeResult = await CompanySessionManager.callKwWithCompany({
-        'model': 'hr.employee',
-        'method': 'search_read',
-        'args': [
-          [
-            ['user_id', '=', userId],
-          ],
-        ],
-        'kwargs': {
-          'fields': ['id'],
-          'limit': 1,
-        },
-      });
-      if (employeeResult == null || employeeResult.isEmpty) {
-        return false;
-      }
-      data['employee_id'] = employeeResult[0]['id'];
-
-      await CompanySessionManager.callSystrayAttendance(
+      final result = await CompanySessionManager.callSystrayAttendance(
         latitude: data['in_latitude'],
         longitude: data['in_longitude'],
       );
-
-      return true;
+      if (result is Map && result['error'] != null) {
+        failure = result['error'];
+      } else {
+        return true;
+      }
     } catch (e) {
-      return false;
+      failure = e;
     }
+    throw AttendanceActionException(await _explainFailure(failure, 'Check-in'));
   }
 
   /// Updates the current open attendance record (check-out)
   Future<bool> writeAttendanceDetails(Map<String, dynamic> data) async {
+    Object? failure;
+    try {
+      final result = await CompanySessionManager.callSystrayAttendance(
+        latitude: data['out_latitude'],
+        longitude: data['out_longitude'],
+      );
+      if (result is Map && result['error'] != null) {
+        failure = result['error'];
+      } else {
+        return true;
+      }
+    } catch (e) {
+      failure = e;
+    }
+    throw AttendanceActionException(
+      await _explainFailure(failure, 'Check-out'),
+    );
+  }
+
+  /// Builds a user-facing reason for a failed check-in / check-out.
+  ///
+  /// The server resolves the employee from the session user, so the most
+  /// common cause is a login with no employee record; it is checked first.
+  Future<String> _explainFailure(Object? failure, String action) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      int userId = prefs.getInt('userId') ?? 0;
+      final userId = prefs.getInt('userId') ?? 0;
+      final employees = await CompanySessionManager.callKwWithCompany({
+        'model': 'hr.employee',
+        'method': 'search_read',
+        'args': [
+          [
+            ['user_id', '=', userId],
+          ],
+        ],
+        'kwargs': {
+          'fields': ['id'],
+          'limit': 1,
+          'context': {'active_test': false},
+        },
+      });
+      if (employees == null || employees.isEmpty) {
+        return 'No employee is linked to this user, so $action is not '
+            'possible. Please contact your administrator.';
+      }
+    } catch (_) {}
 
-      final employeeResult = await CompanySessionManager.callKwWithCompany({
+    if (failure is OdooException) {
+      final text = failure.message.toString().trim();
+      if (text.isNotEmpty) return text;
+    }
+    return '$action failed. Please try again.';
+  }
+
+  /// Validates the chosen check-in/out method before the punch is sent.
+  ///
+  /// Returns an error message, or null when the method is verified.
+  /// GPS needs no extra check; QR must match the employee badge barcode.
+  Future<String?> verifyMethod(AttendanceMethod method, String? qrValue) async {
+    if (method != AttendanceMethod.qr) return null;
+    final prefs = await SharedPreferences.getInstance();
+    final userId = prefs.getInt('userId') ?? 0;
+    final result = await CompanySessionManager.callKwWithCompany({
+      'model': 'hr.employee',
+      'method': 'search_read',
+      'args': [
+        [
+          ['user_id', '=', userId],
+        ],
+      ],
+      'kwargs': {
+        'fields': ['barcode'],
+        'limit': 1,
+      },
+    });
+    final barcode = (result is List && result.isNotEmpty)
+        ? result[0]['barcode']
+        : null;
+    if (barcode is! String || barcode.isEmpty) {
+      return 'No badge ID is configured for your employee profile';
+    }
+    if (qrValue == null || qrValue.trim() != barcode.trim()) {
+      return 'Invalid QR code. Please scan your own badge code';
+    }
+    return null;
+  }
+
+  /// Attaches a selfie photo to the employee's latest attendance record.
+  /// Best effort: the punch itself has already succeeded.
+  Future<void> attachSelfie(Uint8List bytes) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final userId = prefs.getInt('userId') ?? 0;
+      final employee = await CompanySessionManager.callKwWithCompany({
         'model': 'hr.employee',
         'method': 'search_read',
         'args': [
@@ -390,19 +458,37 @@ class AttendanceDashboardService {
           'limit': 1,
         },
       });
-      if (employeeResult == null || employeeResult.isEmpty) {
-        return false;
-      }
-      data['employee_id'] = employeeResult[0]['id'];
-      await CompanySessionManager.callSystrayAttendance(
-        latitude: data['out_latitude'],
-        longitude: data['out_longitude'],
-      );
-
-      return true;
-    } catch (e) {
-      return false;
-    }
+      if (employee == null || employee.isEmpty) return;
+      final attendance = await CompanySessionManager.callKwWithCompany({
+        'model': 'hr.attendance',
+        'method': 'search_read',
+        'args': [],
+        'kwargs': {
+          'domain': [
+            ['employee_id', '=', employee[0]['id']],
+          ],
+          'fields': ['id'],
+          'order': 'id desc',
+          'limit': 1,
+        },
+      });
+      if (attendance == null || attendance.isEmpty) return;
+      final id = attendance[0]['id'];
+      await CompanySessionManager.callKwWithCompany({
+        'model': 'ir.attachment',
+        'method': 'create',
+        'args': [
+          {
+            'name': 'attendance_selfie_$id.jpg',
+            'datas': base64Encode(bytes),
+            'res_model': 'hr.attendance',
+            'res_id': id,
+            'mimetype': 'image/jpeg',
+          },
+        ],
+        'kwargs': {},
+      });
+    } catch (_) {}
   }
 
   /// Checks if the current user has an open attendance record (check_out = false)
@@ -481,15 +567,16 @@ class AttendanceDashboardService {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
+    // Five days are fetched for Recent Activity; the figures use today only.
     final fiveDaysAgo = today.subtract(const Duration(days: 4));
 
     final tomorrow = today.add(const Duration(days: 1));
 
-    final start = fiveDaysAgo.toIso8601String().split('.').first;
-    final end = tomorrow.toIso8601String().split('.').first;
+    final start = toOdooDateTime(fiveDaysAgo);
+    final end = toOdooDateTime(tomorrow);
 
     List<String> fields;
-    if (majorVersion >= 19){
+    if (majorVersion >= 19) {
       fields = [
         'id',
         'check_in',
@@ -511,7 +598,7 @@ class AttendanceDashboardService {
       ];
     }
 
-    final todayRecords = await CompanySessionManager.callKwWithCompany({
+    final recentRecords = await CompanySessionManager.callKwWithCompany({
       'model': 'hr.attendance',
       'method': 'search_read',
       'args': [],
@@ -540,33 +627,59 @@ class AttendanceDashboardService {
       },
     });
 
+    final String? activeCheckIn =
+        activeAttendance != null && activeAttendance.isNotEmpty
+        ? activeAttendance[0]['check_in']
+        : null;
+
+    return summarizeAttendance(
+      records: recentRecords ?? [],
+      activeCheckIn: activeCheckIn,
+      now: now,
+    );
+  }
+
+  /// Works out today's figures from recent attendance [records].
+  ///
+  /// Only time falling on the local day of [now] is counted, so a shift that
+  /// started yesterday contributes just its hours since midnight. The open
+  /// attendance is not counted here; the dashboard timer adds it.
+  @visibleForTesting
+  static Map<String, dynamic> summarizeAttendance({
+    required List<dynamic> records,
+    required String? activeCheckIn,
+    required DateTime now,
+  }) {
+    final today = DateTime(now.year, now.month, now.day);
+
     double totalWorkedHours = 0.0;
     String? firstCheckIn;
     String? lastCheckOut;
-    String? activeCheckIn;
 
-    if (todayRecords != null && todayRecords.isNotEmpty) {
-      for (var att in todayRecords) {
-        totalWorkedHours += att['worked_hours'] ?? 0.0;
+    // [records] are ordered by check-in, oldest first.
+    for (final att in records) {
+      final checkIn = parseOdooDateTime(att['check_in']);
+      final checkOut = parseOdooDateTime(att['check_out']);
+      if (checkIn == null) continue;
 
-        firstCheckIn ??= att['check_in'];
+      if (!checkIn.isBefore(today)) firstCheckIn ??= att['check_in'];
 
-        if (att['check_out'] != null && att['check_out'] != false) {
-          lastCheckOut = att['check_out'];
-        }
+      if (checkOut == null || !checkOut.isAfter(today)) continue;
+      lastCheckOut = att['check_out'];
+
+      double worked = (att['worked_hours'] as num?)?.toDouble() ?? 0.0;
+      if (checkIn.isBefore(today)) {
+        // Keep the share of the server's figure that falls after midnight.
+        worked *=
+            checkOut.difference(today).inSeconds /
+            checkOut.difference(checkIn).inSeconds;
       }
+      totalWorkedHours += worked;
     }
 
-    if (activeAttendance != null && activeAttendance.isNotEmpty) {
-      activeCheckIn = activeAttendance[0]['check_in'];
-    }
-
-    if (activeCheckIn != null) {
-      final activeDate = DateTime.parse('${activeCheckIn}Z').toLocal();
-
-      if (activeDate.isBefore(today)) {
-        firstCheckIn ??= today.toIso8601String();
-      }
+    final activeSince = parseOdooDateTime(activeCheckIn);
+    if (activeSince != null && activeSince.isBefore(today)) {
+      firstCheckIn ??= toOdooDateTime(today);
     }
 
     return {
@@ -574,7 +687,7 @@ class AttendanceDashboardService {
       "firstCheckIn": firstCheckIn,
       "activeCheckIn": activeCheckIn,
       "lastCheckOut": lastCheckOut,
-      "records": todayRecords ?? [],
+      "records": records,
     };
   }
 
@@ -637,8 +750,8 @@ class AttendanceDashboardService {
       final firstDay = DateTime(now.year, now.month, 1);
       final nextMonth = DateTime(now.year, now.month + 1, 1);
 
-      final start = firstDay.toIso8601String().split('.').first;
-      final end = nextMonth.toIso8601String().split('.').first;
+      final start = toOdooDateTime(firstDay);
+      final end = toOdooDateTime(nextMonth);
 
       final records = await CompanySessionManager.callKwWithCompany({
         'model': 'hr.attendance',
@@ -670,21 +783,40 @@ class AttendanceDashboardService {
     }
   }
 
+  /// Each employee's first check-in of today, used to judge punctuality.
   Future<List<Map<String, dynamic>>> getPresentEmployeesToday() async {
+    final now = DateTime.now();
     final result = await CompanySessionManager.callKwWithCompany({
       'model': 'hr.attendance',
       'method': 'search_read',
       'args': [
         [
-          ['check_out', '=', false],
+          [
+            'check_in',
+            '>=',
+            toOdooDateTime(DateTime(now.year, now.month, now.day)),
+          ],
         ],
       ],
       'kwargs': {
         'fields': ['employee_id', 'check_in'],
+        'order': 'check_in asc',
       },
     });
 
-    return List<Map<String, dynamic>>.from(result);
+    return firstPerEmployee(List<Map<String, dynamic>>.from(result));
+  }
+
+  /// Keeps the first of each employee's [records].
+  @visibleForTesting
+  static List<Map<String, dynamic>> firstPerEmployee(
+    List<Map<String, dynamic>> records,
+  ) {
+    final seen = <dynamic>{};
+    return [
+      for (final record in records)
+        if (seen.add((record['employee_id'] as List).first)) record,
+    ];
   }
 
   Future<Map<int, int>> getEmployeeCalendars(List<int> employeeIds) async {

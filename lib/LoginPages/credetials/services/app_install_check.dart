@@ -6,7 +6,6 @@ import '../../../CommonWidgets/core/company/session/company_session_manager.dart
 /// Uses RPC calls via CompanySessionManager to check module availability.
 /// Includes fallback model checks to verify general API accessibility.
 class AppInstallCheck {
-
   /// Checks whether a specific Odoo module is installed.
   ///
   /// First attempts direct module lookup using `ir.module.module`.
@@ -26,10 +25,10 @@ class AppInstallCheck {
         'args': [
           [
             ['name', '=', moduleName],
-            ['state', '=', 'installed']
-          ]
+            ['state', '=', 'installed'],
+          ],
         ],
-        'kwargs': {}
+        'kwargs': {},
       });
       return (count ?? 0) > 0;
     } catch (e) {
@@ -40,8 +39,9 @@ class AppInstallCheck {
           'model': 'account.move',
           'method': 'search_count',
           'args': [[]],
-          'kwargs': {'limit': 1}
+          'kwargs': {'limit': 1},
         });
+
         /// If fallback succeeds, backend is reachable
         return true;
       } catch (_) {
