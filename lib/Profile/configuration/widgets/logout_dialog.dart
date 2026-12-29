@@ -1,4 +1,7 @@
+import 'dart:async';
+import '../../../CommonWidgets/core/network/odoo_server_database.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -34,96 +37,161 @@ class _LogoutDialogState extends State<LogoutDialog> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return AlertDialog(
-      backgroundColor: isDark ? Colors.grey[800] : Colors.white,
-      title: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          tr(
-            "Confirm Logout",
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.white : Colors.black,
-              fontSize: 18,
-            ),
-          ),
-        ],
-      ),
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(height: 15),
-          tr(
-            'Are you sure you want to log out? Your session will be ended.',
-            style: TextStyle(
-              fontWeight: FontWeight.normal,
-              fontSize: 15,
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        Row(
+    if (isLogoutLoading) {
+      return PopScope(canPop: false, child: _buildLoadingDialog(isDark));
+    }
+    // Laid out exactly like Mobo Events' CommonDialog.confirm: radius-20
+    // dialog, 20px padding, 18/w700 title, 14px message, then a 48px-high
+    // outlined Cancel and filled action, 12px apart.
+    final primary = AppStyle.primaryColor;
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Cancel button
-            Expanded(
-              child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                },
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: isDark ? Colors.white : Colors.black87,
-                  backgroundColor: isDark ? Colors.grey[800] : Colors.white,
-                  side: BorderSide(
-                    color: isDark ? Colors.white : AppStyle.primaryColor,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8.0),
-                  ),
-                ),
-                child: tr(
-                  'Cancel',
-                  style: TextStyle(fontWeight: FontWeight.w500),
-                ),
+            tr(
+              'Confirm Logout',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: isDark ? Colors.white : Colors.black87,
               ),
             ),
-            const SizedBox(width: 8),
-
-            // Log Out button (shows loading when in progress)
-            Expanded(
-              child: ElevatedButton(
-                onPressed: () async {
-                  await _performLogout(context);
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isDark
-                      ? Colors.red[700]
-                      : Theme.of(context).colorScheme.error,
-                  foregroundColor: isDark
-                      ? Colors.white
-                      : Theme.of(context).colorScheme.onError,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
-                  elevation: isDark ? 0 : 3,
-                ),
-                child: isLogoutLoading
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    :  tr(
-                  'Log Out',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
+            const SizedBox(height: 8),
+            tr(
+              'Are you sure you want to log out? Your session will be ended.',
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.35,
+                color: isDark ? Colors.grey[300] : Colors.grey[700],
               ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: primary,
+                      backgroundColor: Colors.transparent,
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      side: BorderSide(color: primary, width: 1.5),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: tr(
+                      'Cancel',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      await _performLogout(context);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shadowColor: Colors.transparent,
+                      minimumSize: const Size(0, 48),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: tr(
+                      'Log Out',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
-      ],
+      ),
+    );
+  }
+
+  /// Loading content shown in place of the confirmation while logging out.
+  Widget _buildLoadingDialog(bool isDark) {
+    // Mobo Rental's loading popup (MoboLoadingDialogBox): 16 radius, 25
+    // padding, 230 wide, a 60px brand-tinted circle (12 padding) holding a
+    // 30px four-dots animation, a bold 14px title and a 14px grey line.
+    final primary = AppStyle.primaryColor;
+    return Dialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      backgroundColor: isDark ? Colors.grey[900] : Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(25),
+        child: SizedBox(
+          width: 230,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Container(
+                height: 60,
+                width: 60,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: isDark ? 0.25 : 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: LoadingAnimationWidget.fourRotatingDots(
+                  color: primary,
+                  size: 30,
+                ),
+              ),
+              const SizedBox(height: 20),
+              tr(
+                "Logging out...",
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                  color: isDark ? Colors.white : Colors.black,
+                ),
+              ),
+              const SizedBox(height: 10),
+              tr(
+                "Please wait while we process your request.",
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: isDark ? Colors.white70 : Colors.black54,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -141,49 +209,51 @@ class _LogoutDialogState extends State<LogoutDialog> {
   Future<void> _performLogout(BuildContext context) async {
     setState(() => isLogoutLoading = true);
 
-    // Show non-dismissible loading overlay
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) {
-        final isDark = Theme.of(context).brightness == Brightness.dark;
-        return Dialog(
-          backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                LoadingAnimationWidget.fourRotatingDots(
-                  color: isDark ? Colors.white : AppStyle.primaryColor,
-                  size: 50,
-                ),
-                const SizedBox(height: 20),
-                tr(
-                  "Logging out...",
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                tr(
-                  "Please wait while we process your request.",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14, color: Colors.grey),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+    // The loading UI replaces this dialog's content (see build) instead of
+    // stacking a second dialog on top, which left a gray edge showing.
+
+    // Remember which sessions to end on the server: the current one under
+    // the id it has now (Odoo re-issues the id of an active session, so the
+    // id it signed in with may already be dead) and every saved account this
+    // logout removes. Collected before the phone is cleared.
+    final endingSessions = <(String, String)>[];
+    {
+      final p = await SharedPreferences.getInstance();
+      final currentUrl = p.getString('url') ?? '';
+      final currentId =
+          CompanySessionManager.liveSessionId ??
+          await SessionSecureStorage.getSessionId();
+      if (currentUrl.isNotEmpty && (currentId ?? '').isNotEmpty) {
+        endingSessions.add((currentUrl, currentId!));
+      }
+      for (final account in await widget.storageService.getAccounts()) {
+        final id = (account['sessionId'] ?? '').toString();
+        final accountUrl = (account['url'] ?? '').toString();
+        if (id.isNotEmpty && accountUrl.isNotEmpty) {
+          endingSessions.add((accountUrl, id));
+        }
+      }
+    }
+
+    // Start ending them on the server right away. This runs during the
+    // loading delay below, so it adds no waiting for the user.
+    final serverLogout = Future.wait(
+      endingSessions.map(
+        (s) => CompanySessionManager.destroyServerSession(s.$1, s.$2),
+      ),
     );
 
     // Artificial delay to ensure user sees loading (UX polish)
     await Future.delayed(const Duration(seconds: 2));
+
+    // Give the server a few more seconds to confirm, but never hold the user.
+    var serverConfirmed = true;
+    try {
+      final results = await serverLogout.timeout(const Duration(seconds: 5));
+      serverConfirmed = results.every((ended) => ended);
+    } catch (_) {
+      serverConfirmed = false;
+    }
 
     // ── Clear runtime state ──────────────────────────────────────────────────
     ConnectivityService.instance.setCurrentServerUrl(null);
@@ -196,7 +266,7 @@ class _LogoutDialogState extends State<LogoutDialog> {
     final languageCode = prefs.getString('languageCode') ?? 'en';
 
     // Clear everything else
-    await prefs.clear();
+    await OdooServerDatabase.clearPreferencesKeepingDatabases(prefs);
 
     // Restore preserved values
     await prefs.setString('languageCode', languageCode);
@@ -209,6 +279,12 @@ class _LogoutDialogState extends State<LogoutDialog> {
     await CompanySessionManager.clearSessionCache();
     await SecureStorageService().deleteAllPasswords();
 
+    // Purge any lingering 2FA "trust this device" cookie so the next login
+    // is not able to silently bypass the TOTP step.
+    try {
+      await CookieManager.instance().deleteAllCookies();
+    } catch (_) {}
+
     // ── Shut down all major BLoCs ────────────────────────────────────────────
     AppShutdownManager.resetAllBlocs();
 
@@ -216,9 +292,20 @@ class _LogoutDialogState extends State<LogoutDialog> {
     if (context.mounted) {
       Navigator.pop(context);
       Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
-      CustomSnackbar.showSuccess(context, 'Logged out successfully');
+      if (serverConfirmed) {
+        CustomSnackbar.showSuccess(context, 'Logged out successfully');
+      } else {
+        CustomSnackbar.showWarning(
+          context,
+          'Logged out on this phone, but the server did not confirm ending '
+          'the session. You can log this device out in Odoo under '
+          'Preferences > Security > Devices.',
+        );
+      }
     }
 
-    setState(() => isLogoutLoading = false);
+    // isLogoutLoading is deliberately left true: the dialog route is already
+    // popping, and resetting it here would rebuild the exiting dialog back
+    // into the "Confirm Logout" card for a frame (the flicker).
   }
 }

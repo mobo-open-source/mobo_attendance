@@ -3,6 +3,7 @@ import 'package:bloc_test/bloc_test.dart';
 import 'package:mobo_attendance/LoginPages/login/bloc/login_bloc.dart';
 import 'package:mobo_attendance/LoginPages/login/services/network_service.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class MockNetworkService extends Mock implements NetworkService {}
 
@@ -11,6 +12,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
     mockNetworkService = MockNetworkService();
   });
 
@@ -28,12 +30,16 @@ void main() {
         isA<LoginState>()
             .having((s) => s.isLoading, 'isLoading', true)
             .having((s) => s.errorMessage, 'errorMessage', ""),
-        isA<LoginState>()
-            .having((s) => s.isLoading, 'isLoading', true)
-            .having((s) => s.databases, 'databases', ['db1', 'db2']),
-        isA<LoginState>()
-            .having((s) => s.isLoading, 'isLoading', false)
-            .having((s) => s.databases, 'databases', ['db1', 'db2']),
+        isA<LoginState>().having((s) => s.isLoading, 'isLoading', true).having(
+          (s) => s.databases,
+          'databases',
+          ['db1', 'db2'],
+        ),
+        isA<LoginState>().having((s) => s.isLoading, 'isLoading', false).having(
+          (s) => s.databases,
+          'databases',
+          ['db1', 'db2'],
+        ),
       ],
       verify: (_) {
         verify(() => mockNetworkService.fetchDatabaseList(any())).called(1);
@@ -49,6 +55,9 @@ void main() {
         return LoginBloc(service: mockNetworkService);
       },
       act: (bloc) => bloc.add(FetchDatabases('https://demo.odoo.com')),
+      // The hidden-database probes (server's own db, remembered db) run
+      // before manual entry is offered.
+      wait: const Duration(seconds: 3),
       expect: () => [
         isA<LoginState>()
             .having((s) => s.isLoading, 'isLoading', true)
@@ -83,16 +92,16 @@ void main() {
             .having((s) => s.isLoading, 'isLoading', true)
             .having(
               (s) => s.errorMessage,
-          'errorMessage',
-          "Network connection failed. Please check your internet connection.",
-        ),
+              'errorMessage',
+              "Network connection failed. Please check your internet connection.",
+            ),
         isA<LoginState>()
             .having((s) => s.isLoading, 'isLoading', false)
             .having(
               (s) => s.errorMessage,
-          'errorMessage',
-          "Network connection failed. Please check your internet connection.",
-        ),
+              'errorMessage',
+              "Network connection failed. Please check your internet connection.",
+            ),
       ],
       verify: (_) {
         verify(() => mockNetworkService.fetchDatabaseList(any())).called(1);

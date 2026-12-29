@@ -60,6 +60,48 @@ void main() {
       },
     );
 
+    for (final checkOut in ['2025-01-01 18:00', '']) {
+      blocTest(
+        'sends times to Odoo in UTC (check-out "$checkOut")',
+        build: () {
+          when(
+            () => mockAttendanceCreateService.isEmployeeAlreadyCheckedIn(any()),
+          ).thenAnswer((_) async => false);
+          when(
+            () => mockAttendanceCreateService.createAttendanceDetails(any()),
+          ).thenAnswer((_) async => {'success': true, 'attendance_id': 1});
+          return CreateAttendanceBloc(mockAttendanceCreateService);
+        },
+        seed: () => CreateAttendanceLoaded(
+          employees: const [],
+          selectedEmployeeId: 1,
+          selectedEmployeeName: 'John Doe',
+          checkIn: '2025-01-01 02:00',
+          checkOut: checkOut,
+          workedHours: '00:00',
+          isEmployeeSelect: true,
+        ),
+        act: (bloc) => bloc.add(SaveAttendance()),
+        verify: (_) {
+          final data =
+              verify(
+                    () => mockAttendanceCreateService.createAttendanceDetails(
+                      captureAny(),
+                    ),
+                  ).captured.single
+                  as Map<String, dynamic>;
+          String utc(DateTime local) =>
+              '${local.toUtc().toIso8601String().substring(0, 10)} '
+              '${local.toUtc().toIso8601String().substring(11, 19)}';
+          expect(data['check_in'], utc(DateTime(2025, 1, 1, 2)));
+          expect(
+            data['check_out'],
+            checkOut.isEmpty ? null : utc(DateTime(2025, 1, 1, 18)),
+          );
+        },
+      );
+    }
+
     blocTest(
       'emits [CreateAttendanceSaving, CreateAttendanceLoaded] when attendance creation is failed',
       build: () {
@@ -122,7 +164,7 @@ void main() {
       expect: () => [
         isA<CreateAttendanceSaving>(),
         isA<CreateAttendanceLoaded>().having(
-              (s) => s.errorMessage,
+          (s) => s.errorMessage,
           'errorMessage',
           "Cannot create new attendance for John Doe. Employee hasn't checked out yet.",
         ),

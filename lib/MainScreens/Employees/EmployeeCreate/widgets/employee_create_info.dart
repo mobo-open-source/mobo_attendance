@@ -1,3 +1,6 @@
+import '../../../../CommonWidgets/shared/widgets/mobo_calendar_icon.dart';
+import 'package:mobo_attendance/CommonWidgets/shared/utils/app_theme.dart';
+import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_dropdown_style.dart';
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -68,8 +71,13 @@ class EmployeeCreateInfo extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     // Sync controller text with external value when it changes
-    if (controller != null && controller!.text != value) {
-      controller!.text = value;
+    // (deferred: mutating the controller during build notifies listeners
+    // that are mid-build and triggers setState-during-build errors)
+    final c = controller;
+    if (c != null && c.text != value) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (c.text != value) c.text = value;
+      });
     }
 
     return Padding(
@@ -112,39 +120,22 @@ class EmployeeCreateInfo extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     );
                   },
-                  popupProps: PopupProps.menu(
-                    menuProps: MenuProps(
-                      backgroundColor: isDark
-                          ? Colors.grey[900]
-                          : Colors.grey[50],
-                      elevation: 12,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    showSearchBox: true,
-                    searchFieldProps: TextFieldProps(
-                      decoration: InputDecoration(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        errorBorder: InputBorder.none,
-                        focusedErrorBorder: InputBorder.none,
-                        hintText:
-                            "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
-                        hintStyle: TextStyle(
-                          fontWeight: FontWeight.w400,
-                          color: isDark ? Colors.white54 : Colors.grey[600],
-                          fontStyle: FontStyle.italic,
-                        ),
-                        prefixIcon: Icon(Icons.search),
-                        border: OutlineInputBorder(),
-                      ),
+                  compareFn: (a, b) => a['id'] == b['id'],
+                  dropdownButtonProps: DropdownButtonProps(
+                    icon: HugeIcon(
+                      icon: HugeIcons.strokeRoundedArrowDown01,
+                      size: 22,
+                      color: isDark ? Colors.white : Colors.grey[700]!,
                     ),
                   ),
+                  popupProps: MoboDropdownStyle.popupProps(
+                    isDark: isDark,
+                    searchHint:
+                        "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
+                    itemLabel: (item) => item['name'] ?? '',
+                  ),
                   items: dropdownItems!,
-                  itemAsString: (item) => item?['name'] ?? '',
+                  itemAsString: (item) => item['name'] ?? '',
                   selectedItem: dropdownItems!.firstWhere(
                     (element) =>
                         (selectedId != null && element['id'] == selectedId) ||
@@ -176,11 +167,10 @@ class EmployeeCreateInfo extends StatelessWidget {
                         vertical: 8,
                       ),
                       prefixIcon: prefixIcon != null
-                          ? Icon(
-                              prefixIcon,
-                              color: isDark
-                                  ? Colors.white70
-                                  : const Color(0xff7F7F7F),
+                          ? HugeIcon(
+                              icon: prefixIcon!,
+                              size: 22,
+                              color: isDark ? Colors.white : Colors.grey[700]!,
                             )
                           : null,
                       border: OutlineInputBorder(
@@ -196,7 +186,7 @@ class EmployeeCreateInfo extends StatelessWidget {
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: BorderSide(
-                          color: isDark ? Colors.white : AppStyle.primaryColor,
+                          color: AppStyle.primaryColor,
                           width: 2,
                         ),
                       ),
@@ -241,11 +231,12 @@ class EmployeeCreateInfo extends StatelessWidget {
                             fontStyle: FontStyle.italic,
                           ),
                           prefixIcon: prefixIcon != null
-                              ? Icon(
-                                  prefixIcon,
+                              ? HugeIcon(
+                                  icon: prefixIcon!,
+                                  size: 22,
                                   color: isDark
-                                      ? Colors.white70
-                                      : const Color(0xff7F7F7F),
+                                      ? Colors.white
+                                      : Colors.grey[700]!,
                                 )
                               : null,
                           border: OutlineInputBorder(
@@ -261,9 +252,7 @@ class EmployeeCreateInfo extends StatelessWidget {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                             borderSide: BorderSide(
-                              color: isDark
-                                  ? Colors.white
-                                  : AppStyle.primaryColor,
+                              color: AppStyle.primaryColor,
                               width: 2,
                             ),
                           ),
@@ -306,6 +295,7 @@ class EmployeeCreateInfo extends StatelessWidget {
                 onTap: () async {
                   DateTime? picked = await showDatePicker(
                     context: context,
+                    builder: AppTheme.pickerBuilder,
                     initialDate: DateTime.now(),
                     firstDate: DateTime(1950),
                     lastDate: DateTime(2100),
@@ -339,11 +329,9 @@ class EmployeeCreateInfo extends StatelessWidget {
                         color: isDark ? Colors.white54 : Colors.grey[600],
                         fontStyle: FontStyle.italic,
                       ),
-                      prefixIcon: Icon(
-                        HugeIcons.strokeRoundedCalendar03,
-                        color: isDark
-                            ? Colors.white70
-                            : const Color(0xff7F7F7F),
+                      prefixIcon: MoboCalendarIcon(
+                        size: 22,
+                        color: isDark ? Colors.white : Colors.grey[700]!,
                       ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
@@ -358,7 +346,7 @@ class EmployeeCreateInfo extends StatelessWidget {
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: BorderSide(
-                          color: isDark ? Colors.white : AppStyle.primaryColor,
+                          color: AppStyle.primaryColor,
                           width: 2,
                         ),
                       ),
@@ -411,36 +399,18 @@ class EmployeeCreateInfo extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   );
                 },
-                popupProps: PopupProps.menu(
-                  menuProps: MenuProps(
-                    backgroundColor: isDark
-                        ? Colors.grey[900]
-                        : Colors.grey[50],
-                    elevation: 12,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
+                dropdownButtonProps: DropdownButtonProps(
+                  icon: HugeIcon(
+                    icon: HugeIcons.strokeRoundedArrowDown01,
+                    size: 22,
+                    color: isDark ? Colors.white : Colors.grey[700]!,
                   ),
-                  showSearchBox: true,
-                  searchFieldProps: TextFieldProps(
-                    decoration: InputDecoration(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      errorBorder: InputBorder.none,
-                      focusedErrorBorder: InputBorder.none,
-                      hintText:
-                          '${translationService.getCached("Search")} ${translationService.getCached('$label')}',
-                      hintStyle: TextStyle(
-                        fontWeight: FontWeight.w400,
-                        color: isDark ? Colors.white54 : Colors.grey[600],
-                        fontStyle: FontStyle.italic,
-                      ),
-                      prefixIcon: Icon(Icons.search),
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
+                ),
+                popupProps: MoboDropdownStyle.popupProps(
+                  isDark: isDark,
+                  searchHint:
+                      '${translationService.getCached("Search")} ${translationService.getCached('$label')}',
+                  itemLabel: (item) => item.toString(),
                 ),
                 items: selection!.map((item) => item['name'] ?? '').toList(),
                 selectedItem: selection!.firstWhere(
@@ -475,11 +445,10 @@ class EmployeeCreateInfo extends StatelessWidget {
                       vertical: 8,
                     ),
                     prefixIcon: prefixIcon != null
-                        ? Icon(
-                            prefixIcon,
-                            color: isDark
-                                ? Colors.white70
-                                : const Color(0xff7F7F7F),
+                        ? HugeIcon(
+                            icon: prefixIcon!,
+                            size: 22,
+                            color: isDark ? Colors.white : Colors.grey[700]!,
                           )
                         : null,
                     border: OutlineInputBorder(
@@ -495,7 +464,7 @@ class EmployeeCreateInfo extends StatelessWidget {
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: BorderSide(
-                        color: isDark ? Colors.white : AppStyle.primaryColor,
+                        color: AppStyle.primaryColor,
                         width: 2,
                       ),
                     ),
@@ -537,11 +506,10 @@ class EmployeeCreateInfo extends StatelessWidget {
                     fontStyle: FontStyle.italic,
                   ),
                   prefixIcon: prefixIcon != null
-                      ? Icon(
-                          prefixIcon,
-                          color: isDark
-                              ? Colors.white70
-                              : const Color(0xff7F7F7F),
+                      ? HugeIcon(
+                          icon: prefixIcon!,
+                          size: 22,
+                          color: isDark ? Colors.white : Colors.grey[700]!,
                         )
                       : null,
                   border: OutlineInputBorder(
@@ -557,7 +525,7 @@ class EmployeeCreateInfo extends StatelessWidget {
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: BorderSide(
-                      color: isDark ? Colors.white : AppStyle.primaryColor,
+                      color: AppStyle.primaryColor,
                       width: 2,
                     ),
                   ),

@@ -48,5 +48,12 @@ class CredentialsState extends Equatable {
   }
 
   @override
-  List<Object?> get props => [isLoading, errorMessage, isPasswordVisible, biometricEnabled, loginSuccess, session];
+  List<Object?> get props => [
+    isLoading,
+    errorMessage,
+    isPasswordVisible,
+    biometricEnabled,
+    loginSuccess,
+    session,
+  ];
 }

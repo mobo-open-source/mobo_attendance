@@ -1,3 +1,4 @@
+import '../../../CommonWidgets/core/network/user_agent_http_client.dart';
 import 'dart:convert';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
@@ -5,10 +6,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../CommonWidgets/core/company/services/company_session_service.dart';
+import '../../../CommonWidgets/core/network/odoo_server_database.dart';
+import '../../../CommonWidgets/core/security/secure_storage_service.dart';
 import '../../../MainScreens/AppBars/services/common_storage_service.dart';
 import '../../login/models/session_model.dart';
 import '../pages/totp_page.dart';
-import '../services/storage_service.dart';
+import '../services/auth_service.dart';
 
 part 'credentials_event.dart';
 
@@ -73,16 +76,49 @@ class CredentialsBloc extends Bloc<CredentialsEvent, CredentialsState> {
       final cleanUrl = event.url.replaceFirst(RegExp(r'^https?://'), '').trim();
       final fullUrl = event.protocol + cleanUrl;
 
+      // A server that hides its database list and picks its own (or this
+      // device remembers none) gives no name up front: sign in through
+      // Odoo's own login form once to learn it. See OdooServerDatabase.
+      var database = event.database.trim();
+      if (database.isEmpty) {
+        try {
+          database = await OdooServerDatabase.resolveDatabase(
+            client: UserAgentHttpClient(),
+            serverUrl: fullUrl,
+            login: event.username.trim(),
+            password: event.password.trim(),
+          );
+        } on ServerDatabaseTwoFactorRequired {
+          emit(state.copyWith(isLoading: false));
+          if (!context.mounted) return;
+          await Navigator.of(context).push<bool>(
+            MaterialPageRoute(
+              builder: (_) => TotpPage(
+                protocol: event.protocol,
+                serverUrl: fullUrl,
+                database: '',
+                username: event.username.trim(),
+                password: event.password.trim(),
+              ),
+            ),
+          );
+          return;
+        } on ServerDatabaseSignInException catch (e) {
+          emit(state.copyWith(isLoading: false, errorMessage: e.message));
+          return;
+        }
+      }
+
       final success = await sessionService.loginAndSaveSession(
         serverUrl: fullUrl,
-        database: event.database,
+        database: database,
         userLogin: event.username.trim(),
         password: event.password.trim(),
       );
       await _saveUrlHistory(
         protocol: event.protocol,
         url: event.url,
-        database: event.database,
+        database: database,
         username: event.username.trim(),
       );
 
@@ -97,7 +133,6 @@ class CredentialsBloc extends Bloc<CredentialsEvent, CredentialsState> {
       }
 
       final session = await sessionService.getCurrentSession();
-      await StorageService().clearAccounts();
       await commonStorageService.saveAccount({
         'userName': session?.userName,
         'userLogin': session?.userLogin,
@@ -111,9 +146,35 @@ class CredentialsBloc extends Bloc<CredentialsEvent, CredentialsState> {
         'companyName': session?.companyName,
         'isSystem': session?.isSystem,
         'url': fullUrl,
-        'database': event.database,
+        'database': database,
         'image': '',
       });
+
+      // Store the password securely so a stale session can be silently
+      // refreshed later without prompting the user to log in again.
+      await SecureStorageService().savePassword(
+        url: fullUrl,
+        database: database,
+        username: event.username.trim(),
+        password: event.password.trim(),
+      );
+      // Also key it by the login the server reports, which is what account
+      // switching looks up (it can differ from what was typed).
+      final savedLogin = session?.userLogin;
+      if (savedLogin != null &&
+          savedLogin.isNotEmpty &&
+          savedLogin != event.username.trim()) {
+        await SecureStorageService().savePassword(
+          url: fullUrl,
+          database: database,
+          username: savedLogin,
+          password: event.password.trim(),
+        );
+      }
+
+      // Remembered per server, like a browser's database cookie, so a server
+      // that hides its list is still reachable next time.
+      await OdooServerDatabase.rememberDatabase(fullUrl, database);
 
       emit(
         state.copyWith(isLoading: false, loginSuccess: true, session: session),
@@ -178,6 +239,8 @@ class CredentialsBloc extends Bloc<CredentialsEvent, CredentialsState> {
   ///
   /// Also detects 2FA requirement and navigates to TOTP screen.
   Future<String> _formatError(dynamic error, SubmitLogin event) async {
+    if (error is DatabaseExpiredException) return error.message;
+
     final errorStr = error.toString().toLowerCase();
 
     final context = event.context;
@@ -188,7 +251,6 @@ class CredentialsBloc extends Bloc<CredentialsEvent, CredentialsState> {
     if (errorStr.contains('null') ||
         errorStr.contains('two factor') ||
         errorStr.contains('2fa')) {
-      await StorageService().clearAccounts();
       await Navigator.of(context).push<bool>(
         MaterialPageRoute(
           builder: (_) => TotpPage(

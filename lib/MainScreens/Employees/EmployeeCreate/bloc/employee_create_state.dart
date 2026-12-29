@@ -405,6 +405,6 @@ class EmployeeCreateState extends Equatable {
     errorMessage,
     success,
     addressDetails,
-    dropdownFocusNode
+    dropdownFocusNode,
   ];
 }

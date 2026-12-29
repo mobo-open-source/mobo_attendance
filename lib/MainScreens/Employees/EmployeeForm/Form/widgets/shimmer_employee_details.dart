@@ -16,7 +16,8 @@ class ShimmerEmployeeDetails extends StatelessWidget {
   /// Whether dark mode is active (affects base/highlight colors)
   final bool isDark;
 
-  const ShimmerEmployeeDetails({Key? key, required this.isDark}) : super(key: key);
+  const ShimmerEmployeeDetails({Key? key, required this.isDark})
+    : super(key: key);
 
   @override
   Widget build(BuildContext context) {
@@ -75,11 +76,7 @@ class ShimmerEmployeeDetails extends StatelessWidget {
             const SizedBox(height: 16),
 
             // Section title placeholder
-            Container(
-              width: 100,
-              height: 20,
-              color: baseColor,
-            ),
+            Container(width: 100, height: 20, color: baseColor),
             const SizedBox(height: 8),
             ...List.generate(3, (index) {
               return Padding(
