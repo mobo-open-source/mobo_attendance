@@ -1,6 +1,3 @@
-import 'CommonWidgets/core/network/device_user_agent.dart';
-import 'package:flutter/foundation.dart' show kReleaseMode;
-import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
@@ -8,17 +5,16 @@ import 'package:video_player/video_player.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/date_symbol_data_local.dart';
+
 import 'CommonWidgets/core/company/providers/company_provider.dart';
 import 'CommonWidgets/core/language/translation_strings.dart';
 import 'CommonWidgets/core/navigation/global_keys.dart';
 import 'CommonWidgets/core/providers/language_provider.dart';
 import 'CommonWidgets/core/providers/locale_provider.dart';
+import 'CommonWidgets/core/providers/motion_provider.dart';
 import 'CommonWidgets/core/providers/theme_provider.dart';
-import 'CommonWidgets/core/security/app_lock.dart';
-import 'CommonWidgets/shared/widgets/app_lock_overlay.dart';
 import 'LoginPages/login/pages/login_screen.dart';
 import 'LoginPages/startPages/splash_screen.dart';
-import 'MainScreens/AppBars/services/app_bootstrapper.dart';
 import 'MainScreens/Attendance/AttendanceCreate/bloc/create_attendance_bloc.dart';
 import 'MainScreens/Attendance/AttendanceCreate/services/attendance_create_service.dart';
 import 'MainScreens/Attendance/AttendanceForm/bloc/attendance_form_bloc.dart';
@@ -43,7 +39,7 @@ import 'MainScreens/Employees/EmployeeForm/SmartTabs/WorkInfo/bloc/work_info_blo
 import 'MainScreens/Employees/EmployeeList/bloc/employee_list_bloc.dart';
 import 'Profile/settings/services/settings_storage_service.dart';
 
-final GlobalKey<NavigatorState> navigatorKey = appNavigatorKey;
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 /// Entry point of the application.
 ///
@@ -54,34 +50,10 @@ final GlobalKey<NavigatorState> navigatorKey = appNavigatorKey;
 ///   • Loads reduce motion preference
 ///   • Initializes and plays splash video
 ///   • Sets up all global providers (Theme, Language, Motion, Company, etc.)
-///   • Registers all BLoCs used across the app (loaded on first use)
+///   • Registers all BLoCs used across the app (most are pre-loaded eagerly)
 ///   • Starts the app with [LoginApp] as root widget
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  WidgetsBinding.instance.addObserver(AppLock.instance);
-
-  // Last-resort handlers: an uncaught async error must not kill the app, and
-  // a widget build failure should show a clean message, not a grey screen.
-  FlutterError.onError = (details) {
-    FlutterError.presentError(details);
-  };
-  PlatformDispatcher.instance.onError = (error, stack) => true;
-  ErrorWidget.builder = (details) => kReleaseMode
-      ? const Material(
-          child: Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'Something went wrong. Please go back and try again.',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          ),
-        )
-      : ErrorWidget(details.exception);
-
-  // Read the phone model once so Odoo's Devices list names this phone.
-  await DeviceUserAgent.init();
 
   // Initialize locale-specific date/number formatting
   await initializeDateFormatting();
@@ -101,6 +73,10 @@ void main() async {
     await translationService.preload(TranslationStrings.preloadKeys);
   }
 
+  // Load reduce motion preference (accessibility)
+  final reduceMotion =
+      await settingsStorageService.getBool('reduceMotion') ?? false;
+
   // Initialize and start splash screen background video
   final VideoPlayerController videoController = VideoPlayerController.asset(
     'assets/Attendance.mp4',
@@ -118,6 +94,9 @@ void main() async {
 
         // Theme & appearance
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
+        ChangeNotifierProvider(
+          create: (_) => MotionProvider()..setReduceMotion(reduceMotion),
+        ),
 
         // Company/session data
         ChangeNotifierProvider(
@@ -133,86 +112,87 @@ void main() async {
       ],
       child: MultiBlocProvider(
         providers: [
-          // Only the dashboard (the landing screen) is created at launch. The
-          // rest load when their screen is first opened.
+          // Dashboard & main data BLoCs (eagerly loaded)
           BlocProvider<AttendanceDashboardBloc>(
-            create: (_) => AppBootstrapper.track(
-              AttendanceDashboardBloc(AttendanceDashboardService())
-                ..add(LoadDashboardData()),
-            ),
+            create: (_) =>
+                AttendanceDashboardBloc(AttendanceDashboardService())
+                  ..add(LoadDashboardData()),
             lazy: false,
           ),
           BlocProvider<ReportBloc>(
-            create: (_) =>
-                AppBootstrapper.track(ReportBloc()..add(InitializeReport())),
+            create: (_) => ReportBloc()..add(InitializeReport()),
+            lazy: false,
           ),
           BlocProvider<LeaveHistoryBloc>(
-            create: (_) => AppBootstrapper.track(
-              LeaveHistoryBloc()..add(InitializeLeaveHistory()),
-            ),
+            create: (_) => LeaveHistoryBloc()..add(InitializeLeaveHistory()),
+            lazy: false,
           ),
           BlocProvider<PendingLeaveBloc>(
-            create: (_) => AppBootstrapper.track(
-              PendingLeaveBloc()..add(InitializePendingLeave()),
-            ),
+            create: (_) => PendingLeaveBloc()..add(InitializePendingLeave()),
+            lazy: false,
           ),
           BlocProvider<RequestAbsenceBloc>(
-            create: (_) => AppBootstrapper.track(
-              RequestAbsenceBloc()..add(InitializeRequestAbsence()),
-            ),
+            create: (_) => RequestAbsenceBloc()..add(InitializeRequestAbsence()),
+            lazy: false,
           ),
 
           // Employee & attendance related BLoCs
           BlocProvider<EmployeeListBloc>(
-            create: (_) => AppBootstrapper.track(
-              EmployeeListBloc()..add(InitializeEmployeeList()),
-            ),
+            create: (_) => EmployeeListBloc()..add(InitializeEmployeeList()),
+            lazy: false,
           ),
           BlocProvider<AttendanceListBloc>(
-            create: (_) => AppBootstrapper.track(
-              AttendanceListBloc(AttendanceListService())
-                ..add(const LoadAttendance(page: 0)),
-            ),
+            create: (_) =>
+                AttendanceListBloc(AttendanceListService())
+                  ..add(const LoadAttendance(page: 0)),
+            lazy: false,
           ),
           BlocProvider<CalendarBloc>(
-            create: (_) => AppBootstrapper.track(
-              CalendarBloc()..add(
+            create: (_) => CalendarBloc()
+              ..add(
                 LoadCalendarData(
                   month: DateFormat.MMMM().format(DateTime.now()),
                   year: DateTime.now().year,
                 ),
               ),
-            ),
+            lazy: false,
           ),
 
           // Form & creation BLoCs
           BlocProvider<EmployeeCreateBloc>(
-            create: (_) => AppBootstrapper.track(
-              EmployeeCreateBloc()..add(InitializeCreateEmployee()),
-            ),
+            create: (_) =>
+                EmployeeCreateBloc()..add(InitializeCreateEmployee()),
+            lazy: false,
           ),
           BlocProvider<CreateAttendanceBloc>(
-            create: (_) => AppBootstrapper.track(
-              CreateAttendanceBloc(AttendanceCreateService()),
-            ),
+            create: (_) =>
+                CreateAttendanceBloc(AttendanceCreateService())
+                  ..add(InitializeCreateAttendanceDetails()),
+            lazy: false,
           ),
           BlocProvider<EmployeeFormBloc>(
-            create: (_) => AppBootstrapper.track(
-              EmployeeFormBloc()..add(LoadEmployeeDetails()),
-            ),
+            create: (_) =>
+            EmployeeFormBloc()
+              ..add(LoadEmployeeDetails()),
+            lazy: false,
           ),
           BlocProvider<AttendanceFormBloc>(
-            create: (_) => AppBootstrapper.track(AttendanceFormBloc()),
+            create: (_) =>
+            AttendanceFormBloc()
+              ..add(InitializeAttendanceDetails()),
+            lazy: false,
           ),
           BlocProvider<PrivateInfoBloc>(
-            create: (_) => AppBootstrapper.track(
-              PrivateInfoBloc()..add(LoadPrivateInfoDetails()),
-            ),
+            create: (_) =>
+            PrivateInfoBloc()
+              ..add(LoadPrivateInfoDetails()),
+            lazy: false,
           ),
           BlocProvider<WorkInfoBloc>(
-            create: (_) => AppBootstrapper.track(
-              WorkInfoBloc()..add(LoadWorkInfoDetails()),
-            ),
+            create: (_) =>
+            WorkInfoBloc()
+              ..add(LoadWorkInfoDetails()),
+            lazy: false,
           ),
         ],
         child: LoginApp(),
@@ -254,16 +234,12 @@ class _LoginAppState extends State<LoginApp> {
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
 
-    return MaterialApp(
+    return  MaterialApp(
       title: 'Login Page',
       theme: themeProvider.lightTheme,
       darkTheme: themeProvider.darkTheme,
       themeMode: themeProvider.themeMode,
       debugShowCheckedModeBanner: false,
-
-      // Above the navigator, so the app lock covers every screen and dialog.
-      builder: (context, child) =>
-          AppLockOverlay(lock: AppLock.instance, child: child!),
 
       // Global keys for navigation & snackbars
       navigatorKey: navigatorKey,
@@ -284,12 +260,22 @@ class _LoginAppState extends State<LoginApp> {
             builder = (context) => SplashScreen();
         }
 
+        final motionProvider = Provider.of<MotionProvider>(
+          navigatorKey.currentContext!,
+          listen: false,
+        );
+
         return PageRouteBuilder(
           pageBuilder: (context, animation, secondaryAnimation) =>
               builder(context),
-          transitionDuration: const Duration(milliseconds: 300),
-          reverseTransitionDuration: const Duration(milliseconds: 300),
+          transitionDuration: motionProvider.reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 300),
+          reverseTransitionDuration: motionProvider.reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 300),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            if (motionProvider.reduceMotion) return child;
             return FadeTransition(opacity: animation, child: child);
           },
         );

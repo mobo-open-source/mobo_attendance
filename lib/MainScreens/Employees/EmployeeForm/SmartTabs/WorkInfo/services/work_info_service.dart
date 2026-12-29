@@ -396,21 +396,11 @@ class WorkInfoService {
           ['id', '=', id],
         ],
       ],
-      'kwargs': {
-        'fields': safeFields,
-        'context': {'active_test': false},
-      },
+      'kwargs': {'fields': safeFields},
     });
 
     if (employeeDetails.isEmpty) return null;
-    final emp = employeeDetails[0];
-    // Odoo 20 returns binary fields as {'content': <base64>, ...}
-    final image = emp['image_1920'];
-    if (image is Map) {
-      final content = image['content'];
-      emp['image_1920'] = content is String ? content : false;
-    }
-    return emp;
+    return employeeDetails[0];
   }
 
   /// Recursively fetches the parent chain (manager hierarchy) for organization chart.

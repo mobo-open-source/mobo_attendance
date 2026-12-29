@@ -1,6 +1,3 @@
-import '../../../../CommonWidgets/shared/widgets/mobo_calendar_icon.dart';
-import 'package:mobo_attendance/CommonWidgets/shared/utils/app_theme.dart';
-import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_dropdown_style.dart';
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -109,23 +106,46 @@ class AttendancePersonalInfo extends StatelessWidget {
                                   fontStyle: FontStyle.italic,
                                 )
                               : TextStyle(
-                                  fontSize: 15,
                                   fontWeight: FontWeight.w600,
                                   color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF101010),
+                                      ? Colors.white70
+                                      : Color(0xff000000),
                                 ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         );
                       },
 
-                      compareFn: (a, b) => a['id'] == b['id'],
-                      popupProps: MoboDropdownStyle.popupProps(
-                        isDark: isDark,
-                        searchHint:
-                            "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
-                        itemLabel: (item) => item['name'] ?? '',
+                      popupProps: PopupProps.menu(
+                        menuProps: MenuProps(
+                          backgroundColor: isDark
+                              ? Colors.grey[900]
+                              : Colors.grey[50],
+                          elevation: 12,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        showSearchBox: true,
+                        searchFieldProps: TextFieldProps(
+                          decoration: InputDecoration(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            hintText:
+                                "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
+                            hintStyle: TextStyle(
+                              fontWeight: FontWeight.w400,
+                              color: isDark ? Colors.white54 : Colors.grey[600],
+                              fontStyle: FontStyle.italic,
+                            ),
+                            prefixIcon: Icon(Icons.search),
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
                       ),
                       items: dropdownItems!,
                       itemAsString: (item) => item['name'] ?? '',
@@ -137,14 +157,6 @@ class AttendancePersonalInfo extends StatelessWidget {
                         },
                       ),
                       onChanged: onDropdownChanged,
-                      dropdownButtonProps: DropdownButtonProps(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        icon: HugeIcon(
-                          icon: HugeIcons.strokeRoundedArrowDown01,
-                          size: 22,
-                          color: isDark ? Colors.white : Colors.grey[700]!,
-                        ),
-                      ),
                       dropdownDecoratorProps: DropDownDecoratorProps(
                         dropdownSearchDecoration: InputDecoration(
                           errorBorder: InputBorder.none,
@@ -156,25 +168,16 @@ class AttendancePersonalInfo extends StatelessWidget {
                             color: isDark ? Colors.white54 : Colors.grey[600],
                             fontStyle: FontStyle.italic,
                           ),
-                          isDense: true,
                           contentPadding: const EdgeInsets.symmetric(
-                            vertical: 14,
                             horizontal: 12,
-                          ),
-                          prefixIconConstraints: const BoxConstraints(
-                            minWidth: 34,
-                            minHeight: 22,
+                            vertical: 8,
                           ),
                           prefixIcon: prefixIcon != null
-                              ? Padding(
-                                  padding: const EdgeInsets.only(left: 12),
-                                  child: HugeIcon(
-                                    icon: prefixIcon!,
-                                    size: 22,
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.grey[700]!,
-                                  ),
+                              ? Icon(
+                                  prefixIcon,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : const Color(0xff7F7F7F),
                                 )
                               : null,
                           border: OutlineInputBorder(
@@ -190,7 +193,9 @@ class AttendancePersonalInfo extends StatelessWidget {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                             borderSide: BorderSide(
-                              color: AppStyle.primaryColor,
+                              color: isDark
+                                  ? Colors.white
+                                  : AppStyle.primaryColor,
                               width: 2,
                             ),
                           ),
@@ -203,97 +208,98 @@ class AttendancePersonalInfo extends StatelessWidget {
                   )
                 : isDateInput
                 /// Builds a read-only date picker field
-                ? InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () async {
-                      final current =
-                          DateTime.tryParse(controller?.text ?? '') ??
-                          DateTime.now();
-                      DateTime? pickedDate = await showDatePicker(
-                        context: context,
-                        builder: AppTheme.pickerBuilder,
-                        initialDate: current,
-                        firstDate: DateTime(1950),
-                        lastDate: DateTime(2100),
-                      );
-
-                      if (pickedDate != null) {
-                        TimeOfDay? pickedTime = await showTimePicker(
+                ? Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      color: isDark
+                          ? const Color(0xFF2A2A2A)
+                          : const Color(0xFFF2F4F6),
+                      border: Border.all(color: Colors.transparent, width: 1),
+                    ),
+                    child: GestureDetector(
+                      onTap: () async {
+                        DateTime? pickedDate = await showDatePicker(
                           context: context,
-                          builder: AppTheme.pickerBuilder,
-                          initialTime: TimeOfDay.fromDateTime(current),
+                          initialDate: DateTime.now(),
+                          firstDate: DateTime(1950),
+                          lastDate: DateTime(2100),
                         );
 
-                        if (pickedTime != null) {
-                          final combined = DateTime(
-                            pickedDate.year,
-                            pickedDate.month,
-                            pickedDate.day,
-                            pickedTime.hour,
-                            pickedTime.minute,
+                        if (pickedDate != null) {
+                          TimeOfDay? pickedTime = await showTimePicker(
+                            context: context,
+                            initialTime: TimeOfDay.now(),
                           );
-                          final isoValue = DateFormat(
-                            'yyyy-MM-dd HH:mm',
-                          ).format(combined);
-                          controller?.text = isoValue;
-                          onChanged?.call(isoValue);
+
+                          if (pickedTime != null) {
+                            final combined = DateTime(
+                              pickedDate.year,
+                              pickedDate.month,
+                              pickedDate.day,
+                              pickedTime.hour,
+                              pickedTime.minute,
+                            );
+                            final isoValue = DateFormat(
+                              'yyyy-MM-dd HH:mm',
+                            ).format(combined);
+                            controller?.text = isoValue;
+                            onChanged?.call(isoValue);
+                          }
                         }
-                      }
-                    },
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 13,
-                        horizontal: 11,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isDark
-                            ? Colors.grey[850]
-                            : const Color(0xFFF2F4F6),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isDark
-                              ? Colors.grey[700]!
-                              : Colors.transparent,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          MoboCalendarIcon(
-                            size: 20,
-                            color: isDark ? Colors.white : Colors.grey[700]!,
+                      },
+                      child: AbsorbPointer(
+                        child: TextFormField(
+                          controller: controller,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? Colors.white70
+                                : const Color(0xff000000),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: ValueListenableBuilder<TextEditingValue>(
-                              valueListenable:
-                                  controller ?? TextEditingController(),
-                              builder: (context, v, _) {
-                                final empty = v.text.isEmpty;
-                                return Text(
-                                  empty
-                                      ? "${translationService.getCached("Choose")} ${translationService.getCached(label)}"
-                                      : v.text,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: empty
-                                        ? FontWeight.w400
-                                        : FontWeight.w600,
-                                    color: empty
-                                        ? (isDark
-                                              ? Colors.white54
-                                              : Colors.grey[600])
-                                        : (isDark
-                                              ? Colors.white
-                                              : const Color(0xFF101010)),
-                                  ),
-                                );
-                              },
+                          decoration: InputDecoration(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            hintText:
+                                "${translationService.getCached("Choose")} ${translationService.getCached(label)}",
+                            hintStyle: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w400,
+                              color: isDark ? Colors.white54 : Colors.grey[600],
+                              fontStyle: FontStyle.italic,
+                            ),
+                            prefixIcon: Icon(
+                              HugeIcons.strokeRoundedCalendar03,
+                              color: isDark
+                                  ? Colors.white70
+                                  : const Color(0xff7F7F7F),
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: const BorderSide(
+                                color: Colors.transparent,
+                                width: 1.5,
+                              ),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(8),
+                              borderSide: BorderSide(
+                                color: isDark
+                                    ? Colors.white
+                                    : AppStyle.primaryColor,
+                                width: 2,
+                              ),
                             ),
                           ),
-                        ],
+                          readOnly: true,
+                        ),
                       ),
                     ),
                   )
@@ -332,14 +338,16 @@ class AttendancePersonalInfo extends StatelessWidget {
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: BorderSide(
-                          color: AppStyle.primaryColor.withOpacity(0.2),
+                          color: isDark
+                              ? Colors.white24
+                              : AppStyle.primaryColor.withOpacity(0.2),
                           width: 1.5,
                         ),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: BorderSide(
-                          color: AppStyle.primaryColor,
+                          color: isDark ? Colors.white : AppStyle.primaryColor,
                           width: 2,
                         ),
                       ),

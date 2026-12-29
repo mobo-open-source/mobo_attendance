@@ -17,19 +17,9 @@ class AttendanceDashboardState extends Equatable {
   final bool isCheckInLoading;
   final bool isTimerLoading;
   final bool isCheckIn;
-
-  /// False when the server could not say whether the employee is checked in.
-  /// [isCheckIn] is meaningless then, and no punch button may be offered.
-  final bool isStatusKnown;
-
   final String? userName;
   final Uint8List? profileImageBytes;
-
-  /// First check-in of today.
   final String checkInTime;
-
-  /// Check-in of the open attendance, if any.
-  final String activeCheckInTime;
   final String lastCheckOutTime;
   final String workedHoursText;
   final String monthlyHoursText;
@@ -40,7 +30,6 @@ class AttendanceDashboardState extends Equatable {
   final bool catchError;
   final bool connectionError;
   final bool isAppNotInstalled;
-  final bool permissionError;
 
   final int? staffCount;
   final int? staffPresentCount;
@@ -53,7 +42,6 @@ class AttendanceDashboardState extends Equatable {
   final AttendanceStatus? attendanceStatus;
 
   final String? errorMessage;
-  final String? successMessage;
 
   final List<int>? staffPresentIds;
   final List<int>? staffAbsentIds;
@@ -68,11 +56,9 @@ class AttendanceDashboardState extends Equatable {
     this.isCheckInLoading = false,
     this.isTimerLoading = false,
     this.isCheckIn = false,
-    this.isStatusKnown = false,
     this.userName,
     this.profileImageBytes,
     this.checkInTime = "--:--",
-    this.activeCheckInTime = "--:--",
     this.lastCheckOutTime = "--:--",
     this.workedHoursText = "--:--:--",
     this.monthlyHoursText = "--",
@@ -89,7 +75,6 @@ class AttendanceDashboardState extends Equatable {
     this.pendingLeaves = const [],
     this.attendanceStatus,
     this.errorMessage,
-    this.successMessage,
     this.staffPresentIds,
     this.staffAbsentIds,
     this.onTimeIds,
@@ -99,7 +84,7 @@ class AttendanceDashboardState extends Equatable {
     this.catchError = false,
     this.connectionError = false,
     this.isAppNotInstalled = false,
-    this.permissionError = false,
+
   });
 
   /// Creates a new state instance with some fields overridden.
@@ -109,11 +94,9 @@ class AttendanceDashboardState extends Equatable {
     bool? isCheckInLoading,
     bool? isTimerLoading,
     bool? isCheckIn,
-    bool? isStatusKnown,
     String? userName,
     Uint8List? profileImageBytes,
     String? checkInTime,
-    String? activeCheckInTime,
     String? lastCheckOutTime,
     String? workedHoursText,
     String? monthlyHoursText,
@@ -130,7 +113,6 @@ class AttendanceDashboardState extends Equatable {
     List<Map<String, dynamic>>? pendingLeaves,
     AttendanceStatus? attendanceStatus,
     String? errorMessage,
-    String? successMessage,
     List<int>? staffPresentIds,
     List<int>? staffAbsentIds,
     List<int>? onTimeIds,
@@ -140,12 +122,8 @@ class AttendanceDashboardState extends Equatable {
     bool? catchError,
     bool? connectionError,
     bool? isAppNotInstalled,
-    bool? permissionError,
-    // When true, stat fields that are null are reset instead of keeping the
-    // previous value (used on full reloads / account switches).
-    bool clearStats = false,
-    // Drops the cached profile image (null otherwise means "keep current").
-    bool clearProfileImage = false,
+
+
   }) {
     return AttendanceDashboardState(
       isLoading: isLoading ?? this.isLoading,
@@ -153,60 +131,35 @@ class AttendanceDashboardState extends Equatable {
       isCheckInLoading: isCheckInLoading ?? this.isCheckInLoading,
       isTimerLoading: isTimerLoading ?? this.isTimerLoading,
       isCheckIn: isCheckIn ?? this.isCheckIn,
-      isStatusKnown: isStatusKnown ?? this.isStatusKnown,
       userName: userName ?? this.userName,
-      profileImageBytes: clearProfileImage
-          ? null
-          : (profileImageBytes ?? this.profileImageBytes),
+      profileImageBytes: profileImageBytes,
       checkInTime: checkInTime ?? this.checkInTime,
-      activeCheckInTime: activeCheckInTime ?? this.activeCheckInTime,
       lastCheckOutTime: lastCheckOutTime ?? this.lastCheckOutTime,
       workedHoursText: workedHoursText ?? this.workedHoursText,
       monthlyHoursText: monthlyHoursText ?? this.monthlyHoursText,
       recentActivity: recentActivity ?? this.recentActivity,
       accessForAdmin: accessForAdmin ?? this.accessForAdmin,
-      accessForLeaveManager:
-          accessForLeaveManager ?? this.accessForLeaveManager,
-      staffCount: clearStats ? staffCount : (staffCount ?? this.staffCount),
-      staffPresentCount: clearStats
-          ? staffPresentCount
-          : (staffPresentCount ?? this.staffPresentCount),
-      staffAbsentCount: clearStats
-          ? staffAbsentCount
-          : (staffAbsentCount ?? this.staffAbsentCount),
-      leavePendingCount: clearStats
-          ? leavePendingCount
-          : (leavePendingCount ?? this.leavePendingCount),
-      staffOnTimeCount: clearStats
-          ? staffOnTimeCount
-          : (staffOnTimeCount ?? this.staffOnTimeCount),
-      staffLateInCount: clearStats
-          ? staffLateInCount
-          : (staffLateInCount ?? this.staffLateInCount),
-      staffEarlyInCount: clearStats
-          ? staffEarlyInCount
-          : (staffEarlyInCount ?? this.staffEarlyInCount),
+      accessForLeaveManager: accessForLeaveManager ?? this.accessForLeaveManager,
+      staffCount: staffCount ?? this.staffCount,
+      staffPresentCount: staffPresentCount ?? this.staffPresentCount,
+      staffAbsentCount: staffAbsentCount ?? this.staffAbsentCount,
+      leavePendingCount: leavePendingCount ?? this.leavePendingCount,
+      staffOnTimeCount: staffOnTimeCount ?? this.staffOnTimeCount,
+      staffLateInCount: staffLateInCount ?? this.staffLateInCount,
+      staffEarlyInCount: staffEarlyInCount ?? this.staffEarlyInCount,
       pendingLeaves: pendingLeaves ?? this.pendingLeaves,
-      attendanceStatus: clearStats
-          ? attendanceStatus
-          : (attendanceStatus ?? this.attendanceStatus),
+      attendanceStatus: attendanceStatus ?? this.attendanceStatus,
       errorMessage: errorMessage,
-      successMessage: successMessage,
-      staffPresentIds: clearStats
-          ? staffPresentIds
-          : (staffPresentIds ?? this.staffPresentIds),
-      staffAbsentIds: clearStats
-          ? staffAbsentIds
-          : (staffAbsentIds ?? this.staffAbsentIds),
-      onTimeIds: clearStats ? onTimeIds : (onTimeIds ?? this.onTimeIds),
-      lateInIds: clearStats ? lateInIds : (lateInIds ?? this.lateInIds),
-      earlyInIds: clearStats ? earlyInIds : (earlyInIds ?? this.earlyInIds),
-      last7DaysAbsenteeismTrend:
-          last7DaysAbsenteeismTrend ?? this.last7DaysAbsenteeismTrend,
+      staffPresentIds: staffPresentIds ?? this.staffPresentIds,
+      staffAbsentIds: staffAbsentIds ?? this.staffAbsentIds,
+      onTimeIds: onTimeIds ?? this.onTimeIds,
+      lateInIds: lateInIds ?? this.lateInIds,
+      earlyInIds: earlyInIds ?? this.earlyInIds,
+      last7DaysAbsenteeismTrend: last7DaysAbsenteeismTrend ?? this.last7DaysAbsenteeismTrend,
       catchError: catchError ?? this.catchError,
       connectionError: connectionError ?? this.connectionError,
       isAppNotInstalled: isAppNotInstalled ?? this.isAppNotInstalled,
-      permissionError: permissionError ?? this.permissionError,
+
     );
   }
 
@@ -217,11 +170,9 @@ class AttendanceDashboardState extends Equatable {
     isCheckInLoading,
     isTimerLoading,
     isCheckIn,
-    isStatusKnown,
     userName,
     profileImageBytes,
     checkInTime,
-    activeCheckInTime,
     lastCheckOutTime,
     workedHoursText,
     monthlyHoursText,
@@ -238,7 +189,6 @@ class AttendanceDashboardState extends Equatable {
     pendingLeaves,
     attendanceStatus,
     errorMessage,
-    successMessage,
     staffPresentIds,
     staffAbsentIds,
     onTimeIds,
@@ -246,7 +196,6 @@ class AttendanceDashboardState extends Equatable {
     earlyInIds,
     catchError,
     connectionError,
-    isAppNotInstalled,
-    permissionError,
+    isAppNotInstalled
   ];
 }

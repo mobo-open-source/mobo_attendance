@@ -1,5 +1,3 @@
-import 'package:mobo_attendance/CommonWidgets/shared/utils/app_theme.dart';
-import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_dropdown_style.dart';
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -150,15 +148,41 @@ class PrivateInfoRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           );
                         },
-                        compareFn: (a, b) => a['id'] == b['id'],
-                        popupProps: MoboDropdownStyle.popupProps(
-                          isDark: isDark,
-                          searchHint:
-                              "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
-                          itemLabel: (item) => item['name'] ?? '',
+                        popupProps: PopupProps.menu(
+                          menuProps: MenuProps(
+                            backgroundColor: isDark
+                                ? Colors.grey[900]
+                                : Colors.grey[50],
+                            elevation: 12,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          showSearchBox: true,
+                          searchFieldProps: TextFieldProps(
+                            decoration: InputDecoration(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              errorBorder: InputBorder.none,
+                              focusedErrorBorder: InputBorder.none,
+                              hintText:
+                                  "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
+                              hintStyle: TextStyle(
+                                fontWeight: FontWeight.w400,
+                                color: isDark
+                                    ? Colors.white54
+                                    : Colors.grey[600],
+                                fontStyle: FontStyle.italic,
+                              ),
+                              prefixIcon: Icon(Icons.search),
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
                         ),
                         items: dropdownItems!,
-                        itemAsString: (item) => item['name'] ?? '',
+                        itemAsString: (item) => item?['name'] ?? '',
                         selectedItem: (selectedId == null || selectedId == 0)
                             ? null
                             : dropdownItems!
@@ -172,16 +196,6 @@ class PrivateInfoRow extends StatelessWidget {
                           FocusScope.of(context).requestFocus(focusNode);
                           onDropdownChanged?.call(val);
                         },
-                        dropdownButtonProps: DropdownButtonProps(
-                          icon: HugeIcon(
-                            icon: HugeIcons.strokeRoundedArrowDown01,
-                            size: 22,
-                            color:
-                                Theme.of(context).brightness == Brightness.dark
-                                ? Colors.white
-                                : Colors.grey[700]!,
-                          ),
-                        ),
                         dropdownDecoratorProps: DropDownDecoratorProps(
                           dropdownSearchDecoration: InputDecoration(
                             errorBorder: InputBorder.none,
@@ -218,7 +232,9 @@ class PrivateInfoRow extends StatelessWidget {
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
                               borderSide: BorderSide(
-                                color: AppStyle.primaryColor,
+                                color: isDark
+                                    ? Colors.white
+                                    : AppStyle.primaryColor,
                                 width: 2,
                               ),
                             ),
@@ -337,7 +353,9 @@ class PrivateInfoRow extends StatelessWidget {
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(8),
                                   borderSide: BorderSide(
-                                    color: AppStyle.primaryColor,
+                                    color: isDark
+                                        ? Colors.white
+                                        : AppStyle.primaryColor,
                                     width: 2,
                                   ),
                                 ),
@@ -384,7 +402,6 @@ class PrivateInfoRow extends StatelessWidget {
 
                           DateTime? picked = await showDatePicker(
                             context: context,
-                            builder: AppTheme.pickerBuilder,
                             initialDate: DateTime.now(),
                             firstDate: DateTime(1950),
                             lastDate: DateTime(2100),
@@ -435,7 +452,9 @@ class PrivateInfoRow extends StatelessWidget {
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(8),
                                 borderSide: BorderSide(
-                                  color: AppStyle.primaryColor,
+                                  color: isDark
+                                      ? Colors.white
+                                      : AppStyle.primaryColor,
                                   width: 2,
                                 ),
                               ),
@@ -494,11 +513,38 @@ class PrivateInfoRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           );
                         },
-                        popupProps: MoboDropdownStyle.popupProps(
-                          isDark: isDark,
-                          searchHint:
-                              "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
-                          itemLabel: (item) => item.toString(),
+                        popupProps: PopupProps.menu(
+                          menuProps: MenuProps(
+                            backgroundColor: isDark
+                                ? Colors.grey[900]
+                                : Colors.grey[50],
+                            elevation: 12,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          showSearchBox: true,
+                          searchFieldProps: TextFieldProps(
+                            decoration: InputDecoration(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              errorBorder: InputBorder.none,
+                              focusedErrorBorder: InputBorder.none,
+                              hintText:
+                                  "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
+                              hintStyle: TextStyle(
+                                fontWeight: FontWeight.w400,
+                                color: isDark
+                                    ? Colors.white54
+                                    : Colors.grey[600],
+                                fontStyle: FontStyle.italic,
+                              ),
+                              prefixIcon: Icon(Icons.search),
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
                         ),
                         items: selection!
                             .map((item) => item['name'] as String? ?? '')
@@ -523,16 +569,6 @@ class PrivateInfoRow extends StatelessWidget {
                             onSelectionChanged!(selectedItem['id']);
                           }
                         },
-                        dropdownButtonProps: DropdownButtonProps(
-                          icon: HugeIcon(
-                            icon: HugeIcons.strokeRoundedArrowDown01,
-                            size: 22,
-                            color:
-                                Theme.of(context).brightness == Brightness.dark
-                                ? Colors.white
-                                : Colors.grey[700]!,
-                          ),
-                        ),
                         dropdownDecoratorProps: DropDownDecoratorProps(
                           dropdownSearchDecoration: InputDecoration(
                             errorBorder: InputBorder.none,
@@ -569,7 +605,9 @@ class PrivateInfoRow extends StatelessWidget {
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
                               borderSide: BorderSide(
-                                color: AppStyle.primaryColor,
+                                color: isDark
+                                    ? Colors.white
+                                    : AppStyle.primaryColor,
                                 width: 2,
                               ),
                             ),
@@ -618,11 +656,38 @@ class PrivateInfoRow extends StatelessWidget {
                             ),
                           );
                         },
-                        popupProps: MoboDropdownStyle.popupProps(
-                          isDark: isDark,
-                          searchHint:
-                              "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
-                          itemLabel: (item) => item.toString(),
+                        popupProps: PopupProps.menu(
+                          menuProps: MenuProps(
+                            backgroundColor: isDark
+                                ? Colors.grey[900]
+                                : Colors.grey[50],
+                            elevation: 12,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          showSearchBox: true,
+                          searchFieldProps: TextFieldProps(
+                            decoration: InputDecoration(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              errorBorder: InputBorder.none,
+                              focusedErrorBorder: InputBorder.none,
+                              hintText:
+                                  "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
+                              hintStyle: TextStyle(
+                                fontWeight: FontWeight.w400,
+                                color: isDark
+                                    ? Colors.white54
+                                    : Colors.grey[600],
+                                fontStyle: FontStyle.italic,
+                              ),
+                              prefixIcon: Icon(Icons.search),
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
                         ),
                         items: language!
                             .map((item) => item['name'] as String? ?? '')
@@ -646,16 +711,6 @@ class PrivateInfoRow extends StatelessWidget {
                             onSelectionChanged!(selectedItem['code']);
                           }
                         },
-                        dropdownButtonProps: DropdownButtonProps(
-                          icon: HugeIcon(
-                            icon: HugeIcons.strokeRoundedArrowDown01,
-                            size: 22,
-                            color:
-                                Theme.of(context).brightness == Brightness.dark
-                                ? Colors.white
-                                : Colors.grey[700]!,
-                          ),
-                        ),
                         dropdownDecoratorProps: DropDownDecoratorProps(
                           dropdownSearchDecoration: InputDecoration(
                             errorBorder: InputBorder.none,
@@ -692,7 +747,9 @@ class PrivateInfoRow extends StatelessWidget {
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
                               borderSide: BorderSide(
-                                color: AppStyle.primaryColor,
+                                color: isDark
+                                    ? Colors.white
+                                    : AppStyle.primaryColor,
                                 width: 2,
                               ),
                             ),
@@ -760,7 +817,9 @@ class PrivateInfoRow extends StatelessWidget {
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                           borderSide: BorderSide(
-                            color: AppStyle.primaryColor,
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
                             width: 2,
                           ),
                         ),
@@ -833,14 +892,18 @@ class PrivateInfoRow extends StatelessWidget {
                                     Icon(
                                       HugeIcons.strokeRoundedFile01,
                                       size: 18,
-                                      color: AppStyle.primaryColor,
+                                      color: isDark
+                                          ? Colors.white70
+                                          : AppStyle.primaryColor,
                                     ),
                                     tr(
                                       "Work Permit",
                                       style: TextStyle(
                                         fontSize: 14,
                                         fontWeight: FontWeight.w400,
-                                        color: AppStyle.primaryColor,
+                                        color: isDark
+                                            ? Colors.white70
+                                            : AppStyle.primaryColor,
                                       ),
                                     ),
                                   ],
@@ -914,10 +977,12 @@ class PrivateInfoRow extends StatelessWidget {
                                     onFileDelete!();
                                   }
                                 },
-                                child: HugeIcon(
-                                  icon: HugeIcons.strokeRoundedDelete02,
-                                  size: 20,
-                                  color: const Color(0xFFEF4444),
+                                child: Icon(
+                                  HugeIcons.strokeRoundedDelete03,
+                                  size: 18,
+                                  color: isDark
+                                      ? Colors.white70
+                                      : Colors.black87,
                                 ),
                               ),
                             ],

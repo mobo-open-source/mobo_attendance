@@ -43,6 +43,7 @@ class CreateAttendanceLoaded extends CreateAttendanceState {
     required this.workedHours,
     this.isEmployeeSelect = false,
     this.errorMessage,
+
   });
 
   /// Creates a copy of this state with updated values.
@@ -61,6 +62,7 @@ class CreateAttendanceLoaded extends CreateAttendanceState {
     String? workedHours,
     bool? isEmployeeSelect,
     String? errorMessage,
+
   }) {
     return CreateAttendanceLoaded(
       employees: employees ?? this.employees,
@@ -76,6 +78,7 @@ class CreateAttendanceLoaded extends CreateAttendanceState {
       workedHours: workedHours ?? this.workedHours,
       isEmployeeSelect: isEmployeeSelect ?? this.isEmployeeSelect,
       errorMessage: errorMessage,
+
     );
   }
 }

@@ -42,42 +42,17 @@ android {
     }
 
     signingConfigs {
-        // Only define the release signing config when key.properties is present
-        // and complete, so a missing file can never produce a null-signed build.
-        if (keystorePropertiesFile.exists()) {
-            create("release") {
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
-                storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }
-                storePassword = keystoreProperties.getProperty("storePassword")
-            }
+        create("release") {
+            keyAlias = keystoreProperties["keyAlias"] as String?
+            keyPassword = keystoreProperties["keyPassword"] as String?
+            storeFile = keystoreProperties["storeFile"]?.let { file(it as String) }
+            storePassword = keystoreProperties["storePassword"] as String?
         }
     }
 
     buildTypes {
         release {
-            signingConfigs.findByName("release")?.let { signingConfig = it }
-        }
-    }
-}
-
-// Fail fast for release builds instead of producing an unsigned/misconfigured one.
-gradle.taskGraph.whenReady {
-    val releaseRequested = allTasks.any { it.name.contains("Release", ignoreCase = true) }
-    if (releaseRequested) {
-        val required = listOf("keyAlias", "keyPassword", "storeFile", "storePassword")
-        if (!keystorePropertiesFile.exists()) {
-            throw GradleException(
-                "Release build needs android/key.properties (keyAlias, keyPassword, storeFile, storePassword)."
-            )
-        }
-        val missing = required.filter { keystoreProperties.getProperty(it).isNullOrBlank() }
-        if (missing.isNotEmpty()) {
-            throw GradleException("android/key.properties is missing: ${missing.joinToString()}")
-        }
-        val store = file(keystoreProperties.getProperty("storeFile"))
-        if (!store.exists()) {
-            throw GradleException("Keystore file not found: ${store.absolutePath}")
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 }

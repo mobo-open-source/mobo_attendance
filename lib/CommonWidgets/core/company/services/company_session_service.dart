@@ -1,3 +1,4 @@
+
 import '../../../../LoginPages/login/models/session_model.dart';
 
 /// Contract for handling company session authentication and session retrieval.
@@ -7,6 +8,7 @@ import '../../../../LoginPages/login/models/session_model.dart';
 /// - Returning current active session
 
 abstract class CompanySessionService {
+
   /// Logs in user and saves session locally.
   ///
   /// Returns true if login + session save is successful.

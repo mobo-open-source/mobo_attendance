@@ -1,5 +1,10 @@
 /// Represents authentication result status.
-enum AuthenticationResult { success, failure, error, unavailable }
+enum AuthenticationResult {
+  success,
+  failure,
+  error,
+  unavailable,
+}
 
 /// Stores authentication state and result.
 ///

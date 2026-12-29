@@ -112,6 +112,7 @@ void main() {
         ),
 
         isA<ShowRatingDialog>(),
+
       ],
       verify: (_) {
         verify(() => mockPendingLeaveService.approveLeave(any())).called(1);
@@ -217,6 +218,7 @@ void main() {
         ),
 
         isA<ShowRatingDialog>(),
+
       ],
       verify: (_) {
         verify(() => mockPendingLeaveService.validateLeave(any())).called(1);
@@ -323,6 +325,7 @@ void main() {
         ),
 
         isA<ShowRatingDialog>(),
+
       ],
       verify: (_) {
         verify(() => mockPendingLeaveService.rejectLeave(any())).called(1);

@@ -1,6 +1,3 @@
-import '../../../../CommonWidgets/shared/widgets/mobo_calendar_icon.dart';
-import 'package:mobo_attendance/CommonWidgets/shared/utils/app_theme.dart';
-import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_dropdown_style.dart';
 import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:file_picker/file_picker.dart';
@@ -113,25 +110,40 @@ class AbsenceCreateInfo extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   );
                 },
-                compareFn: (a, b) => a['id'] == b['id'],
-                popupProps: MoboDropdownStyle.popupProps(
-                  isDark: isDark,
-                  searchHint:
-                      ' ${translationService.getCached("Search")} ${translationService.getCached(label)}',
-                  itemLabel: (item) => item['name'] ?? '',
-                ),
-                items: dropdownItems!,
-                itemAsString: (item) => item['name'] ?? '',
-                onChanged: onDropdownChanged,
-                dropdownButtonProps: DropdownButtonProps(
-                  icon: HugeIcon(
-                    icon: HugeIcons.strokeRoundedArrowDown01,
-                    size: 22,
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? Colors.white
-                        : Colors.grey[700]!,
+                popupProps: PopupProps.menu(
+                  menuProps: MenuProps(
+                    backgroundColor: isDark
+                        ? Colors.grey[900]
+                        : Colors.grey[50],
+                    elevation: 12,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  showSearchBox: true,
+                  searchFieldProps: TextFieldProps(
+                    decoration: InputDecoration(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      errorBorder: InputBorder.none,
+                      focusedErrorBorder: InputBorder.none,
+                      hintText:
+                          ' ${translationService.getCached("Search")} ${translationService.getCached(label)}',
+                      hintStyle: TextStyle(
+                        fontWeight: FontWeight.w400,
+                        color: isDark ? Colors.white54 : Colors.grey[600],
+                        fontStyle: FontStyle.italic,
+                      ),
+                      prefixIcon: Icon(Icons.search),
+                      border: OutlineInputBorder(),
+                    ),
                   ),
                 ),
+                items: dropdownItems!,
+                itemAsString: (item) => item?['name'] ?? '',
+                onChanged: onDropdownChanged,
                 dropdownDecoratorProps: DropDownDecoratorProps(
                   dropdownSearchDecoration: InputDecoration(
                     errorBorder: InputBorder.none,
@@ -168,7 +180,7 @@ class AbsenceCreateInfo extends StatelessWidget {
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: BorderSide(
-                        color: AppStyle.primaryColor,
+                        color: isDark ? Colors.white : AppStyle.primaryColor,
                         width: 2,
                       ),
                     ),
@@ -178,6 +190,7 @@ class AbsenceCreateInfo extends StatelessWidget {
                 validator: validator,
               ),
             )
+
           // ── Numeric input (duration) ───────────────────────────────────────
           : isNumberInput
           ? SizedBox(
@@ -224,7 +237,9 @@ class AbsenceCreateInfo extends StatelessWidget {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                             borderSide: BorderSide(
-                              color: AppStyle.primaryColor,
+                              color: isDark
+                                  ? Colors.white
+                                  : AppStyle.primaryColor,
                               width: 2,
                             ),
                           ),
@@ -250,6 +265,7 @@ class AbsenceCreateInfo extends StatelessWidget {
                 ],
               ),
             )
+
           // ── File picker ────────────────────────────────────────────────────
           : isFileInput
           ? Padding(
@@ -309,6 +325,7 @@ class AbsenceCreateInfo extends StatelessWidget {
                 ],
               ),
             )
+
           // ── Simple selection dropdown (e.g. AM/PM) ──────────────────────
           : selection != null
           ? Container(
@@ -382,7 +399,7 @@ class AbsenceCreateInfo extends StatelessWidget {
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
                       borderSide: BorderSide(
-                        color: AppStyle.primaryColor,
+                        color: isDark ? Colors.white : AppStyle.primaryColor,
                         width: 2,
                       ),
                     ),
@@ -390,6 +407,7 @@ class AbsenceCreateInfo extends StatelessWidget {
                 ),
               ),
             )
+
           // ── Date picker field ──────────────────────────────────────────
           : isDateInput
           ? Container(
@@ -404,7 +422,6 @@ class AbsenceCreateInfo extends StatelessWidget {
                 onTap: () async {
                   DateTime? pickedDate = await showDatePicker(
                     context: context,
-                    builder: AppTheme.pickerBuilder,
                     initialDate: DateTime.now(),
                     firstDate: DateTime(1950),
                     lastDate: DateTime(2100),
@@ -438,7 +455,8 @@ class AbsenceCreateInfo extends StatelessWidget {
                         color: isDark ? Colors.white54 : Colors.grey[600],
                         fontStyle: FontStyle.italic,
                       ),
-                      prefixIcon: MoboCalendarIcon(
+                      prefixIcon: Icon(
+                        HugeIcons.strokeRoundedCalendar03,
                         color: isDark
                             ? Colors.white70
                             : const Color(0xff7F7F7F),
@@ -456,7 +474,7 @@ class AbsenceCreateInfo extends StatelessWidget {
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: BorderSide(
-                          color: AppStyle.primaryColor,
+                          color: isDark ? Colors.white : AppStyle.primaryColor,
                           width: 2,
                         ),
                       ),
@@ -470,6 +488,7 @@ class AbsenceCreateInfo extends StatelessWidget {
                 ),
               ),
             )
+
           // ── General text field (fallback) ─────────────────────────────
           : Container(
               decoration: BoxDecoration(
@@ -508,7 +527,7 @@ class AbsenceCreateInfo extends StatelessWidget {
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: BorderSide(
-                      color: AppStyle.primaryColor,
+                      color: isDark ? Colors.white : AppStyle.primaryColor,
                       width: 2,
                     ),
                   ),

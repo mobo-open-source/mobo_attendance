@@ -1,5 +1,3 @@
-import '../../../../CommonWidgets/shared/utils/odoo_datetime.dart';
-import '../../../../CommonWidgets/shared/utils/odoo_binary.dart';
 import 'package:odoo_rpc/odoo_rpc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -33,21 +31,48 @@ class AttendanceListService {
       final prefs = await SharedPreferences.getInstance();
       userId = prefs.getInt('userId') ?? 0;
 
-      // One query: Odoo follows the manager's user for us.
       final res = await CompanySessionManager.callKwWithCompany({
         'model': 'hr.employee',
         'method': 'search_read',
         'args': [
           [
-            ['parent_id.user_id', '=', userId],
+            ['parent_id', '!=', false],
           ],
         ],
         'kwargs': {
-          'fields': ['id'],
+          'fields': ['id', 'parent_id'],
         },
       });
 
-      return [for (final emp in res ?? []) emp['id'] as int];
+      if (res == null || res.isEmpty) return [];
+
+      List<int> matchingIds = [];
+
+      for (var emp in res) {
+        final parent = emp['parent_id'];
+        if (parent != null && parent is List && parent.isNotEmpty) {
+          final parentId = parent[0];
+
+          final parentData = await CompanySessionManager.callKwWithCompany({
+            'model': 'hr.employee',
+            'method': 'read',
+            'args': [parentId],
+            'kwargs': {
+              'fields': ['user_id'],
+            },
+          });
+
+          if (parentData != null &&
+              parentData.isNotEmpty &&
+              parentData[0]['user_id'] != null &&
+              parentData[0]['user_id'] is List &&
+              parentData[0]['user_id'][0] == userId) {
+            matchingIds.add(emp['id'] as int);
+          }
+        }
+      }
+
+      return matchingIds;
     } catch (e) {
       return [];
     }
@@ -110,9 +135,7 @@ class AttendanceListService {
         final now = DateTime.now();
         final last7 = now.subtract(Duration(days: 7));
 
-        final formatted = toOdooDateTime(
-          DateTime(last7.year, last7.month, last7.day),
-        );
+        final formatted = "${last7.toIso8601String().split('T')[0]} 00:00:00";
 
         domain.add(['check_in', '>=', formatted]);
       }
@@ -121,9 +144,8 @@ class AttendanceListService {
         final now = DateTime.now();
         final yesterday = now.subtract(Duration(days: 1));
 
-        final yesterdayFormatted = toOdooDateTime(
-          DateTime(yesterday.year, yesterday.month, yesterday.day),
-        );
+        final yesterdayFormatted =
+            "${yesterday.toIso8601String().split('T')[0]} 00:00:00";
 
         domain.addAll([
           '&',
@@ -373,7 +395,10 @@ class AttendanceListService {
       end = DateTime(year + 1, 1, 1).subtract(const Duration(seconds: 1));
     }
 
-    return {'start': toOdooDateTime(start), 'end': toOdooDateTime(end)};
+    return {
+      'start': "${start.toIso8601String().split('T')[0]} 00:00:00",
+      'end': "${end.toIso8601String().split('T')[0]} 23:59:59",
+    };
   }
 
   /// Main method — fetches paginated attendance records with filters + employee images.
@@ -409,9 +434,7 @@ class AttendanceListService {
         final now = DateTime.now();
         final last7 = now.subtract(Duration(days: 7));
 
-        final formatted = toOdooDateTime(
-          DateTime(last7.year, last7.month, last7.day),
-        );
+        final formatted = "${last7.toIso8601String().split('T')[0]} 00:00:00";
 
         domain.add(['check_in', '>=', formatted]);
       }
@@ -420,9 +443,8 @@ class AttendanceListService {
         final now = DateTime.now();
         final yesterday = now.subtract(Duration(days: 1));
 
-        final yesterdayFormatted = toOdooDateTime(
-          DateTime(yesterday.year, yesterday.month, yesterday.day),
-        );
+        final yesterdayFormatted =
+            "${yesterday.toIso8601String().split('T')[0]} 00:00:00";
 
         domain.addAll([
           '&',
@@ -523,13 +545,12 @@ class AttendanceListService {
             ],
           ],
           'kwargs': {
-            'fields': ['id', 'image_128'],
+            'fields': ['id', 'image_1920'],
           },
         });
 
         final Map<int, dynamic> employeeImageMap = {
-          for (var emp in employeeData)
-            emp['id']: unwrapOdooBinary(emp['image_128']),
+          for (var emp in employeeData) emp['id']: emp['image_1920'],
         };
 
         for (var item in attendanceList) {
@@ -573,20 +594,18 @@ class AttendanceListService {
     Future<bool> hasGroup(String groupExtId) async {
       if (majorVersion >= 18) {
         return await CompanySessionManager.callKwWithCompany({
-              'model': 'res.users',
-              'method': 'has_group',
-              'args': [userId, groupExtId],
-              'kwargs': {},
-            }) ==
-            true;
+          'model': 'res.users',
+          'method': 'has_group',
+          'args': [userId, groupExtId],
+          'kwargs': {},
+        }) == true;
       } else {
         return await CompanySessionManager.callKwWithCompany({
-              'model': 'res.users',
-              'method': 'has_group',
-              'args': [groupExtId],
-              'kwargs': {},
-            }) ==
-            true;
+          'model': 'res.users',
+          'method': 'has_group',
+          'args': [groupExtId],
+          'kwargs': {},
+        }) == true;
       }
     }
 

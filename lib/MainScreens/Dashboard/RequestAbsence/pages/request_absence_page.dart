@@ -5,6 +5,7 @@ import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:provider/provider.dart';
 import '../../../../CommonWidgets/core/language/translate_widget.dart';
 import '../../../../CommonWidgets/core/providers/language_provider.dart';
+import '../../../../CommonWidgets/core/providers/motion_provider.dart';
 import '../../../../CommonWidgets/globals.dart';
 import '../../../../CommonWidgets/shared/widgets/snackbar.dart';
 import '../../../../Rating/review_service.dart';
@@ -72,6 +73,7 @@ class _RequestAbsenceViewState extends State<RequestAbsenceView> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final motionProvider = Provider.of<MotionProvider>(context);
     final translationService = context.watch<LanguageProvider>();
 
     return Scaffold(
@@ -126,8 +128,11 @@ class _RequestAbsenceViewState extends State<RequestAbsenceView> {
               PageRouteBuilder(
                 pageBuilder: (_, __, ___) =>
                     const CommonAppBar(initialIndex: 0),
-                transitionDuration: const Duration(milliseconds: 300),
+                transitionDuration: motionProvider.reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 300),
                 transitionsBuilder: (_, animation, __, child) {
+                  if (motionProvider.reduceMotion) return child;
                   return FadeTransition(opacity: animation, child: child);
                 },
               ),
@@ -425,7 +430,9 @@ class _RequestAbsenceViewState extends State<RequestAbsenceView> {
                                   SubmitLeaveRequest(),
                                 ),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: AppStyle.primaryColor,
+                            backgroundColor: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
                             minimumSize: const Size(double.infinity, 52),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
@@ -433,9 +440,7 @@ class _RequestAbsenceViewState extends State<RequestAbsenceView> {
                           ),
                           child: state.isSaving
                               ? LoadingAnimationWidget.threeArchedCircle(
-                                  color:
-                                      Theme.of(context).brightness ==
-                                          Brightness.dark
+                                  color: isDark
                                       ? Colors.white
                                       : AppStyle.primaryColor,
                                   size: 20,
@@ -443,7 +448,7 @@ class _RequestAbsenceViewState extends State<RequestAbsenceView> {
                               : tr(
                                   "Submit Request",
                                   style: TextStyle(
-                                    color: Colors.white,
+                                    color: isDark ? Colors.black : Colors.white,
                                     fontWeight: FontWeight.w600,
                                     fontSize: 16,
                                   ),

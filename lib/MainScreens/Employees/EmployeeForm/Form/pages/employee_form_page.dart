@@ -1,22 +1,13 @@
-import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_outlined_style.dart';
-import '../../../../../CommonWidgets/shared/widgets/mobo_submit_button.dart';
-import '../../../../../CommonWidgets/shared/widgets/mobo_calendar_icon.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
-import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_dropdown_style.dart';
-import 'package:mobo_attendance/CommonWidgets/shared/utils/app_theme.dart';
 import 'dart:convert';
 import 'dart:ui';
 
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
-import 'package:mobo_attendance/CommonWidgets/shared/widgets/pixel_snapped_divider.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:hugeicons/hugeicons.dart';
-import '../../../../../CommonWidgets/shared/widgets/mobo_saving_dialog.dart';
-import '../../../../../CommonWidgets/shared/widgets/card_heading_divider.dart';
-import '../../../../../CommonWidgets/shared/widgets/mobo_confirm_dialog.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:lottie/lottie.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -26,6 +17,7 @@ import '../../../../../CommonWidgets/core/company/providers/company_provider.dar
 import '../../../../../CommonWidgets/core/language/translate_widget.dart';
 import '../../../../../CommonWidgets/core/navigation/data_loss_warning_dialog.dart';
 import '../../../../../CommonWidgets/core/providers/language_provider.dart';
+import '../../../../../CommonWidgets/core/providers/motion_provider.dart';
 import '../../../../../CommonWidgets/globals.dart';
 import '../../../../../CommonWidgets/shared/widgets/snackbar.dart';
 import '../../../../../Rating/review_service.dart';
@@ -72,12 +64,6 @@ class EmployeeFormPage extends StatefulWidget {
 }
 
 class _EmployeeFormPageState extends State<EmployeeFormPage> {
-  /// True while the Generate Badge request runs, so the popup can say so.
-  bool _generatingBadge = false;
-
-  /// True while the bottom Save Changes button's own save is running, so the
-  /// button shows the spinner instead of the full-screen popup.
-  bool _savingChanges = false;
   bool _hasDispatched = false;
 
   @override
@@ -118,6 +104,8 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
 
   /// Handles back navigation with different behaviors based on context
   Future<void> _handleBackNavigation(BuildContext context) async {
+    final motionProvider = Provider.of<MotionProvider>(context, listen: false);
+
     if (widget.isOrg == true) {
       Navigator.pop(context);
       return;
@@ -134,9 +122,14 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) =>
             const CommonAppBar(initialIndex: 1),
-        transitionDuration: const Duration(milliseconds: 300),
-        reverseTransitionDuration: const Duration(milliseconds: 300),
+        transitionDuration: motionProvider.reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
+        reverseTransitionDuration: motionProvider.reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (motionProvider.reduceMotion) return child;
           return FadeTransition(opacity: animation, child: child);
         },
       ),
@@ -175,7 +168,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
     return int.tryParse(v.toString());
   }
 
-  /// Reusable quick action pill (call, sms, email)
+  /// Reusable quick action button (call, sms, email)
   Widget quickAction({
     required VoidCallback? onTap,
     required IconData icon,
@@ -183,124 +176,35 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
     required Color color,
     bool isDark = false,
   }) {
-    return Material(
-      color: color.withOpacity(isDark ? 0.18 : 0.12),
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                height: 36,
-                width: 36,
-                decoration: BoxDecoration(
-                  color: color.withOpacity(0.2),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, size: 18, color: color),
-              ),
-              const SizedBox(width: 10),
-              Flexible(
-                child: tr(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white : const Color(0xFF1A1A1A),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _cardDivider(bool isDark) => Divider(
-    height: 1,
-    thickness: 1,
-    color: isDark ? Colors.white.withOpacity(0.1) : Colors.grey.shade200,
-  );
-
-  /// Manager / Coach tile: rounded icon box + label + name
-  Widget _personTile({
-    required String label,
-    required String name,
-    required IconData icon,
-    required bool isDark,
-  }) {
-    return Row(
+    return Column(
       children: [
-        Container(
-          height: 40,
-          width: 40,
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFF2F4F6),
-            borderRadius: BorderRadius.circular(12),
+        GestureDetector(
+          onTap: onTap,
+          child: Container(
+            height: 54,
+            width: 54,
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  blurRadius: 12,
+                  color: Colors.black.withOpacity(0.08),
+                ),
+              ],
+            ),
+            child: Icon(icon, size: 20, color: color),
           ),
-          child: Icon(icon, size: 22, color: AppStyle.primaryColor),
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: isDark ? Colors.grey[400] : Colors.grey[600],
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : const Color(0xFF1A1A1A),
-                ),
-              ),
-            ],
+        const SizedBox(height: 6),
+        tr(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: isDark ? Colors.white60 : Colors.black54,
           ),
         ),
       ],
-    );
-  }
-
-  /// "+ Generate Badge" text button, styled like the Mobo Events
-  /// "+ Create Slots" action: brand colour, 14/w600, plus icon before the
-  /// label, left-aligned with no left padding.
-  Widget _generateBadgeButton({required VoidCallback? onPressed}) {
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: TextButton.icon(
-        style: TextButton.styleFrom(
-          foregroundColor: AppStyle.primaryColor,
-          disabledForegroundColor: AppStyle.primaryColor.withOpacity(0.5),
-          padding: const EdgeInsets.only(right: 8),
-          minimumSize: const Size(0, 36),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          visualDensity: VisualDensity.compact,
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        ),
-        onPressed: onPressed,
-        icon: HugeIcon(
-          icon: HugeIcons.strokeRoundedAdd01,
-          size: 18,
-          color: AppStyle.primaryColor,
-        ),
-        label: tr("Generate Badge", maxLines: 1),
-      ),
     );
   }
 
@@ -334,7 +238,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, color: AppStyle.primaryColor, size: 14),
+        Icon(icon, color: isDark ? Colors.white54 : Colors.black54, size: 14),
         const SizedBox(width: 4),
         Expanded(
           child: Text(
@@ -352,6 +256,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final motionProvider = Provider.of<MotionProvider>(context, listen: false);
 
     return BlocBuilder<EmployeeFormBloc, EmployeeFormState>(
       builder: (context, state) {
@@ -372,10 +277,10 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
             return false;
           },
           child: Scaffold(
-            backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
+            backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
             appBar: AppBar(
               elevation: 0,
-              backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
+              backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
               surfaceTintColor: Colors.transparent,
               leading: IconButton(
                 icon: Icon(
@@ -560,15 +465,18 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                     PageRouteBuilder(
                                       pageBuilder: (_, __, ___) =>
                                           WorkInfoPage(employeeId: id),
-                                      transitionDuration: const Duration(
-                                        milliseconds: 300,
-                                      ),
+                                      transitionDuration:
+                                          motionProvider.reduceMotion
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 300),
                                       transitionsBuilder:
                                           (_, animation, __, child) =>
-                                              FadeTransition(
-                                                opacity: animation,
-                                                child: child,
-                                              ),
+                                              motionProvider.reduceMotion
+                                              ? child
+                                              : FadeTransition(
+                                                  opacity: animation,
+                                                  child: child,
+                                                ),
                                     ),
                                   );
                                   break;
@@ -579,15 +487,18 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                     PageRouteBuilder(
                                       pageBuilder: (_, __, ___) =>
                                           PrivateInfoPage(employeeId: id),
-                                      transitionDuration: const Duration(
-                                        milliseconds: 300,
-                                      ),
+                                      transitionDuration:
+                                          motionProvider.reduceMotion
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 300),
                                       transitionsBuilder:
                                           (_, animation, __, child) =>
-                                              FadeTransition(
-                                                opacity: animation,
-                                                child: child,
-                                              ),
+                                              motionProvider.reduceMotion
+                                              ? child
+                                              : FadeTransition(
+                                                  opacity: animation,
+                                                  child: child,
+                                                ),
                                     ),
                                   );
                                   break;
@@ -604,12 +515,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
             ),
             body: BlocConsumer<EmployeeFormBloc, EmployeeFormState>(
               listener: (context, state) {
-                if (!state.isSaving && _generatingBadge) {
-                  setState(() => _generatingBadge = false);
-                }
-                if (!state.isSaving && _savingChanges) {
-                  setState(() => _savingChanges = false);
-                }
+
                 if (state.errorMessage != null) {
                   CustomSnackbar.showError(context, state.errorMessage!);
                   context.read<EmployeeFormBloc>().emit(
@@ -646,7 +552,23 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                     subtitle: 'Click retry to restart',
                     isDark: isDark,
                     button: OutlinedButton(
-                      style: MoboOutlinedStyle.button,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: isDark
+                            ? Colors.white
+                            : AppStyle.primaryColor,
+                        side: BorderSide(
+                          color: isDark
+                              ? Colors.grey[600]!
+                              : AppStyle.primaryColor.withOpacity(0.3),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
                       onPressed: () async {
                         await context.read<CompanyProvider>().initialize();
                         ProfileRefreshBus.notifyProfileRefresh();
@@ -654,7 +576,10 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                       },
                       child: tr(
                         'Clear All Filters',
-                        style: MoboOutlinedStyle.label,
+                        style: TextStyle(
+                          color: isDark ? Colors.white : AppStyle.primaryColor,
+                          fontWeight: FontWeight.w400,
+                        ),
                       ),
                     ),
                   );
@@ -675,19 +600,16 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                   children: [
                     if (!state.isEditing) ...[
                       SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                        padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             // ── Profile Header Card ──────────────────────────────────────
                             Container(
-                              width: double.infinity,
-                              margin: const EdgeInsets.only(bottom: 16),
+                              margin: const EdgeInsets.only(bottom: 24),
                               decoration: BoxDecoration(
-                                color: isDark
-                                    ? const Color(0xFF1E1E1E)
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(24),
+                                color: isDark ? Colors.grey[850] : Colors.white,
+                                borderRadius: BorderRadius.circular(16),
                                 boxShadow: [
                                   BoxShadow(
                                     color: isDark
@@ -699,7 +621,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                 ],
                               ),
                               child: Padding(
-                                padding: const EdgeInsets.all(16),
+                                padding: const EdgeInsets.all(18.0),
                                 child: Column(
                                   children: [
                                     Row(
@@ -711,7 +633,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                           state,
                                           isDark,
                                         ),
-                                        const SizedBox(width: 14),
+                                        const SizedBox(width: 20),
                                         Expanded(
                                           child: Column(
                                             crossAxisAlignment:
@@ -726,141 +648,192 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                                     ? state
                                                           .employeeDetails!['name']
                                                     : widget.employeeName,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontSize: 24,
+                                                  fontSize:
+                                                      state
+                                                              .employeeDetails?['name']
+                                                              .length >
+                                                          20
+                                                      ? 20
+                                                      : (state
+                                                                    .employeeDetails?['name']
+                                                                    .length >
+                                                                15
+                                                            ? 22
+                                                            : 24),
                                                   fontWeight: FontWeight.bold,
                                                   color: isDark
                                                       ? Colors.white
                                                       : const Color(0xFF1A1A1A),
                                                 ),
                                               ),
-                                              const SizedBox(height: 6),
-                                              _iconWithText(
-                                                icon: HugeIcons
-                                                    .strokeRoundedNewJob,
-                                                text: _displayName(
-                                                  details['job_id'],
-                                                ),
-                                                isDark: isDark,
+                                              const SizedBox(height: 5),
+
+                                              Wrap(
+                                                spacing: 8,
+                                                runSpacing: 6,
+                                                children: [
+                                                  _iconWithText(
+                                                    icon: HugeIcons
+                                                        .strokeRoundedNewJob,
+                                                    text: _displayName(
+                                                      details['job_id'],
+                                                    ),
+                                                    isDark: isDark,
+                                                  ),
+                                                  _iconWithText(
+                                                    icon: HugeIcons
+                                                        .strokeRoundedDepartement,
+                                                    text: _displayName(
+                                                      details['department_id'],
+                                                    ),
+                                                    isDark: isDark,
+                                                  ),
+                                                ],
                                               ),
-                                              const SizedBox(height: 6),
-                                              _iconWithText(
-                                                icon: HugeIcons
-                                                    .strokeRoundedDepartement,
-                                                text: _displayName(
-                                                  details['department_id'],
-                                                ),
-                                                isDark: isDark,
+
+                                              const SizedBox(height: 20),
+
+                                              Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Column(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        "Manager",
+                                                        style: TextStyle(
+                                                          color: isDark
+                                                              ? Colors.grey[400]
+                                                              : Colors
+                                                                    .grey[600],
+                                                          fontWeight:
+                                                              FontWeight.w500,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 4),
+                                                      Text(
+                                                        _displayName(
+                                                          details['parent_id'],
+                                                        ),
+                                                        style: TextStyle(
+                                                          color: isDark
+                                                              ? Colors.white
+                                                              : Colors.black87,
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          fontSize: 14,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(width: 30),
+                                                  Column(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        "Coach",
+                                                        style: TextStyle(
+                                                          color: isDark
+                                                              ? Colors.grey[400]
+                                                              : Colors
+                                                                    .grey[600],
+                                                          fontWeight:
+                                                              FontWeight.w500,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 4),
+                                                      Text(
+                                                        _displayName(
+                                                          details['coach_id'],
+                                                        ),
+                                                        style: TextStyle(
+                                                          color: isDark
+                                                              ? Colors.white
+                                                              : Colors.black87,
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          fontSize: 14,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
                                               ),
                                             ],
                                           ),
                                         ),
                                       ],
                                     ),
-                                    const SizedBox(height: 14),
-                                    _cardDivider(isDark),
-                                    const SizedBox(height: 14),
-                                    IntrinsicHeight(
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: _personTile(
-                                              label: "Manager",
-                                              name: _displayName(
-                                                details['parent_id'],
-                                              ),
-                                              icon: HugeIcons
-                                                  .strokeRoundedUserAccount,
-                                              isDark: isDark,
-                                            ),
-                                          ),
-                                          VerticalDivider(
-                                            width: 24,
-                                            thickness: 1,
-                                            color: isDark
-                                                ? Colors.white.withOpacity(0.1)
-                                                : Colors.grey.shade300,
-                                          ),
-                                          Expanded(
-                                            child: _personTile(
-                                              label: "Coach",
-                                              name: _displayName(
-                                                details['coach_id'],
-                                              ),
-                                              icon: HugeIcons
-                                                  .strokeRoundedUserStar01,
-                                              isDark: isDark,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
                                     if (odooHasValue(workPhone) ||
                                         odooHasValue(mobilePhone) ||
                                         odooHasValue(email)) ...[
-                                      const SizedBox(height: 14),
-                                      _cardDivider(isDark),
-                                      const SizedBox(height: 14),
-                                      Row(
-                                        children:
-                                            [
-                                                if (odooHasValue(workPhone))
-                                                  Expanded(
-                                                    child: quickAction(
-                                                      isDark: isDark,
-                                                      label: "Work Call",
-                                                      icon: HugeIcons
-                                                          .strokeRoundedCall02,
-                                                      color: Colors.green,
-                                                      onTap: () => launchUrl(
-                                                        Uri(
-                                                          scheme: 'tel',
-                                                          path: workPhone,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                if (odooHasValue(mobilePhone))
-                                                  Expanded(
-                                                    child: quickAction(
-                                                      isDark: isDark,
-                                                      label: "Mobile",
-                                                      icon: HugeIcons
-                                                          .strokeRoundedSmartPhone03,
-                                                      color: Colors.blue,
-                                                      onTap: () => launchUrl(
-                                                        Uri(
-                                                          scheme: 'sms',
-                                                          path: mobilePhone,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                if (odooHasValue(email))
-                                                  Expanded(
-                                                    child: quickAction(
-                                                      isDark: isDark,
-                                                      label: "E mail",
-                                                      icon: HugeIcons
-                                                          .strokeRoundedMail02,
-                                                      color: Colors.orange,
-                                                      onTap: () => launchUrl(
-                                                        Uri(
-                                                          scheme: 'mailto',
-                                                          path: email,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                              ].expand((w) sync* {
-                                                yield w;
-                                                yield const SizedBox(width: 10);
-                                              }).toList()
-                                              ..removeLast(),
+                                      const SizedBox(height: 10),
+                                      Divider(
+                                        color: isDark
+                                            ? Colors.white.withOpacity(0.1)
+                                            : Colors.grey.shade200,
+                                        thickness: 1,
+                                        height: 1,
                                       ),
+                                      const SizedBox(height: 20),
                                     ],
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceAround,
+                                      children: [
+                                        if (odooHasValue(workPhone))
+                                          quickAction(
+                                            isDark: isDark,
+                                            label: "Work Call",
+                                            icon: HugeIcons.strokeRoundedCall02,
+                                            color: Colors.green,
+                                            onTap: () => launchUrl(
+                                              Uri(
+                                                scheme: 'tel',
+                                                path: workPhone,
+                                              ),
+                                            ),
+                                          ),
+
+                                        if (odooHasValue(mobilePhone))
+                                          quickAction(
+                                            isDark: isDark,
+                                            label: "Mobile",
+                                            icon: HugeIcons
+                                                .strokeRoundedSmartPhone03,
+                                            color: Colors.blue,
+                                            onTap: () => launchUrl(
+                                              Uri(
+                                                scheme: 'sms',
+                                                path: mobilePhone,
+                                              ),
+                                            ),
+                                          ),
+
+                                        if (odooHasValue(email))
+                                          quickAction(
+                                            isDark: isDark,
+                                            label: "Email",
+                                            icon: HugeIcons.strokeRoundedMail02,
+                                            color: Colors.orange,
+                                            onTap: () => launchUrl(
+                                              Uri(
+                                                scheme: 'mailto',
+                                                path: email,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ],
                                 ),
                               ),
@@ -893,526 +866,497 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                       ),
                     ] else ...[
                       // ── Edit Mode ────────────────────────────────────────────────────────
-                      Column(
-                        children: [
-                          Expanded(
-                            child: SingleChildScrollView(
-                              padding: const EdgeInsets.all(20),
+                      SingleChildScrollView(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Profile + Basic Info Card
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 24),
+                              decoration: BoxDecoration(
+                                color: isDark ? Colors.grey[850] : Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: isDark
+                                        ? Colors.black.withOpacity(0.18)
+                                        : Colors.black.withOpacity(0.06),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(24.0),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Center(
+                                      child: _buildProfileImage(
+                                        context,
+                                        state,
+                                        isDark,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    tr(
+                                      'Employee',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white70
+                                            : const Color(0xff7F7F7F),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    PersonalInfo(
+                                      label: "Name",
+                                      value:
+                                          (state
+                                                  .nameController
+                                                  .text
+                                                  ?.isNotEmpty ??
+                                              false)
+                                          ? state.nameController.text
+                                          : '',
+                                      isEditing: true,
+                                      controller: state.nameController,
+                                      onTextChanged: (_) => context
+                                          .read<EmployeeFormBloc>()
+                                          .add(FormFieldChanged()),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    tr(
+                                      'Job',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white70
+                                            : const Color(0xff7F7F7F),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    PersonalInfo(
+                                      label: "Job",
+                                      value: _displayName(details['job_id']),
+                                      isEditing: state.isEditing,
+                                      dropdownItems: state.jobList,
+                                      selectedId: state.jobId,
+                                      onDropdownChanged: (v) {
+                                        context.read<EmployeeFormBloc>().add(
+                                          UpdateJob(v?['id']),
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(height: 12),
+                                    tr(
+                                      'Department',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white70
+                                            : const Color(0xff7F7F7F),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    PersonalInfo(
+                                      label: "Department",
+                                      value: _displayName(
+                                        details['department_id'],
+                                      ),
+                                      isEditing: state.isEditing,
+                                      dropdownItems: state.departmentList,
+                                      selectedId: state.departmentId,
+                                      onDropdownChanged: (v) {
+                                        context.read<EmployeeFormBloc>().add(
+                                          UpdateDepartment(v?['id']),
+                                        );
+                                      },
+                                    ),
+                                    const SizedBox(height: 12),
+                                    tr(
+                                      'Email',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white70
+                                            : const Color(0xff7F7F7F),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    PersonalInfo(
+                                      label: "Email",
+                                      value:
+                                          (state
+                                                  .emailController
+                                                  .text
+                                                  ?.isNotEmpty ??
+                                              false)
+                                          ? state.emailController.text
+                                          : '',
+                                      isEditing: true,
+                                      controller: state.emailController,
+                                      onTextChanged: (_) => context
+                                          .read<EmployeeFormBloc>()
+                                          .add(FormFieldChanged()),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    tr(
+                                      'Work Phone',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white70
+                                            : const Color(0xff7F7F7F),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    PersonalInfo(
+                                      label: "Work Phone",
+
+                                      value:
+                                          (state
+                                                  .workPhoneController
+                                                  .text
+                                                  ?.isNotEmpty ??
+                                              false)
+                                          ? state.workPhoneController.text
+                                          : '',
+                                      isEditing: true,
+                                      controller: state.workPhoneController,
+                                      onTextChanged: (_) => context
+                                          .read<EmployeeFormBloc>()
+                                          .add(FormFieldChanged()),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    tr(
+                                      'Mobile Phone',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white70
+                                            : const Color(0xff7F7F7F),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    PersonalInfo(
+                                      label: "Mobile Phone",
+                                      value:
+                                          (state
+                                                  .mobilePhoneController
+                                                  .text
+                                                  ?.isNotEmpty ??
+                                              false)
+                                          ? state.mobilePhoneController.text
+                                          : '',
+                                      isEditing: true,
+                                      controller: state.mobilePhoneController,
+                                      onTextChanged: (_) => context
+                                          .read<EmployeeFormBloc>()
+                                          .add(FormFieldChanged()),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+
+                            // Work Details Card (manager, coach, type, user, PIN, badge)
+                            Container(
+                              margin: const EdgeInsets.only(bottom: 24),
+                              decoration: BoxDecoration(
+                                color: isDark ? Colors.grey[850] : Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: isDark
+                                        ? Colors.black.withOpacity(0.18)
+                                        : Colors.black.withOpacity(0.06),
+                                    blurRadius: 12,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  // Profile + Basic Info Card
                                   Container(
-                                    margin: const EdgeInsets.only(bottom: 24),
+                                    padding: const EdgeInsets.all(18),
                                     decoration: BoxDecoration(
-                                      color: isDark
-                                          ? Colors.grey[850]
-                                          : Colors.white,
-                                      borderRadius: BorderRadius.circular(16),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: isDark
-                                              ? Colors.black.withOpacity(0.18)
-                                              : Colors.black.withOpacity(0.06),
-                                          blurRadius: 12,
-                                          offset: const Offset(0, 4),
-                                        ),
-                                      ],
+                                      borderRadius: const BorderRadius.only(
+                                        topLeft: Radius.circular(16),
+                                        topRight: Radius.circular(16),
+                                      ),
                                     ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(24.0),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Center(
-                                            child: _buildProfileImage(
-                                              context,
-                                              state,
-                                              isDark,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 10),
-                                          tr(
-                                            'Employee',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w400,
-                                              color: isDark
-                                                  ? Colors.white70
-                                                  : const Color(0xff7F7F7F),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          PersonalInfo(
-                                            label: "Name",
-                                            value:
-                                                (state
-                                                    .nameController
-                                                    .text
-                                                    .isNotEmpty)
-                                                ? state.nameController.text
-                                                : '',
-                                            isEditing: true,
-                                            controller: state.nameController,
-                                            onTextChanged: (_) => context
-                                                .read<EmployeeFormBloc>()
-                                                .add(FormFieldChanged()),
-                                          ),
-                                          const SizedBox(height: 12),
-                                          tr(
-                                            'Job',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w400,
-                                              color: isDark
-                                                  ? Colors.white70
-                                                  : const Color(0xff7F7F7F),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          PersonalInfo(
-                                            label: "Job",
-                                            value: _displayName(
-                                              details['job_id'],
-                                            ),
-                                            isEditing: state.isEditing,
-                                            dropdownItems: state.jobList,
-                                            selectedId: state.jobId,
-                                            onDropdownChanged: (v) {
-                                              context
-                                                  .read<EmployeeFormBloc>()
-                                                  .add(UpdateJob(v?['id']));
-                                            },
-                                          ),
-                                          const SizedBox(height: 12),
-                                          tr(
-                                            'Department',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w400,
-                                              color: isDark
-                                                  ? Colors.white70
-                                                  : const Color(0xff7F7F7F),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          PersonalInfo(
-                                            label: "Department",
-                                            value: _displayName(
-                                              details['department_id'],
-                                            ),
-                                            isEditing: state.isEditing,
-                                            dropdownItems: state.departmentList,
-                                            selectedId: state.departmentId,
-                                            onDropdownChanged: (v) {
-                                              context
-                                                  .read<EmployeeFormBloc>()
-                                                  .add(
-                                                    UpdateDepartment(v?['id']),
-                                                  );
-                                            },
-                                          ),
-                                          const SizedBox(height: 12),
-                                          tr(
-                                            'Email',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w400,
-                                              color: isDark
-                                                  ? Colors.white70
-                                                  : const Color(0xff7F7F7F),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          PersonalInfo(
-                                            label: "Email",
-                                            value:
-                                                (state
-                                                    .emailController
-                                                    .text
-                                                    .isNotEmpty)
-                                                ? state.emailController.text
-                                                : '',
-                                            isEditing: true,
-                                            controller: state.emailController,
-                                            onTextChanged: (_) => context
-                                                .read<EmployeeFormBloc>()
-                                                .add(FormFieldChanged()),
-                                          ),
-                                          const SizedBox(height: 12),
-                                          tr(
-                                            'Work Phone',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w400,
-                                              color: isDark
-                                                  ? Colors.white70
-                                                  : const Color(0xff7F7F7F),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          PersonalInfo(
-                                            label: "Work Phone",
-
-                                            value:
-                                                (state
-                                                    .workPhoneController
-                                                    .text
-                                                    .isNotEmpty)
-                                                ? state.workPhoneController.text
-                                                : '',
-                                            isEditing: true,
-                                            controller:
-                                                state.workPhoneController,
-                                            onTextChanged: (_) => context
-                                                .read<EmployeeFormBloc>()
-                                                .add(FormFieldChanged()),
-                                          ),
-                                          const SizedBox(height: 12),
-                                          tr(
-                                            'Mobile Phone',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w400,
-                                              color: isDark
-                                                  ? Colors.white70
-                                                  : const Color(0xff7F7F7F),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          PersonalInfo(
-                                            label: "Mobile Phone",
-                                            value:
-                                                (state
-                                                    .mobilePhoneController
-                                                    .text
-                                                    .isNotEmpty)
-                                                ? state
-                                                      .mobilePhoneController
-                                                      .text
-                                                : '',
-                                            isEditing: true,
-                                            controller:
-                                                state.mobilePhoneController,
-                                            onTextChanged: (_) => context
-                                                .read<EmployeeFormBloc>()
-                                                .add(FormFieldChanged()),
-                                          ),
-                                        ],
+                                    child: tr(
+                                      'Work Details',
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w600,
+                                        color: isDark
+                                            ? Colors.white
+                                            : Colors.grey[900],
+                                        letterSpacing: -0.3,
                                       ),
                                     ),
                                   ),
-
-                                  // Work Details Card (manager, coach, type, user, PIN, badge)
-                                  Container(
-                                    margin: const EdgeInsets.only(bottom: 24),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? Colors.grey[850]
-                                          : Colors.white,
-                                      borderRadius: BorderRadius.circular(16),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: isDark
-                                              ? Colors.black.withOpacity(0.18)
-                                              : Colors.black.withOpacity(0.06),
-                                          blurRadius: 12,
-                                          offset: const Offset(0, 4),
-                                        ),
-                                      ],
-                                    ),
+                                  Divider(
+                                    height: 1,
+                                    color: isDark
+                                        ? Colors.grey[700]
+                                        : Colors.grey[200],
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.all(24.0),
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Container(
-                                          padding: const EdgeInsets.all(18),
-                                          decoration: BoxDecoration(
-                                            borderRadius:
-                                                const BorderRadius.only(
-                                                  topLeft: Radius.circular(16),
-                                                  topRight: Radius.circular(16),
-                                                ),
+                                        tr(
+                                          'Manager',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w400,
+                                            color: isDark
+                                                ? Colors.white70
+                                                : const Color(0xff7F7F7F),
                                           ),
-                                          child: tr(
-                                            'Work Details',
-                                            style: TextStyle(
-                                              fontSize: 18,
-                                              fontWeight: FontWeight.w600,
-                                              color: isDark
-                                                  ? Colors.white
-                                                  : Colors.grey[900],
-                                              letterSpacing: -0.3,
+                                        ),
+                                        const SizedBox(height: 8),
+                                        InfoText(
+                                          label: "Manager",
+                                          value: _displayName(
+                                            details['parent_id'],
+                                          ),
+                                          isEditing: state.isEditing,
+                                          dropdownItems: state.managerCoachList,
+                                          selectedId: state.managerId,
+
+                                          onDropdownChanged: (v) {
+                                            context
+                                                .read<EmployeeFormBloc>()
+                                                .add(UpdateManager(v?['id']));
+                                          },
+                                        ),
+                                        const SizedBox(height: 12),
+                                        tr(
+                                          'Coach',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w400,
+                                            color: isDark
+                                                ? Colors.white70
+                                                : const Color(0xff7F7F7F),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        InfoText(
+                                          label: "Coach",
+                                          value: _displayName(
+                                            details['coach_id'],
+                                          ),
+                                          isEditing: state.isEditing,
+                                          dropdownItems: state.managerCoachList,
+                                          selectedId: state.coachId,
+
+                                          onDropdownChanged: (v) {
+                                            context
+                                                .read<EmployeeFormBloc>()
+                                                .add(UpdateCoach(v?['id']));
+                                          },
+                                        ),
+                                        const SizedBox(height: 12),
+                                        tr(
+                                          'Employee Type',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w400,
+                                            color: isDark
+                                                ? Colors.white70
+                                                : const Color(0xff7F7F7F),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        InfoText(
+                                          label: "Employee Type",
+                                          value: getEmployeeTypeLabel(
+                                            state.employeeType,
+                                          ),
+                                          isEditing: state.isEditing,
+                                          selection: employeeTypes
+                                              .map(
+                                                (e) => {
+                                                  "id": e["key"]!,
+                                                  "name": e["label"]!,
+                                                },
+                                              )
+                                              .toList(),
+                                          selectedKey: state.employeeType,
+                                          onSelectionChanged: (key) {
+                                            context
+                                                .read<EmployeeFormBloc>()
+                                                .add(UpdateEmployeeType(key));
+                                          },
+                                        ),
+                                        const SizedBox(height: 12),
+                                        tr(
+                                          'Related User',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w400,
+                                            color: isDark
+                                                ? Colors.white70
+                                                : const Color(0xff7F7F7F),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        InfoText(
+                                          label: "Related User",
+                                          value: _displayName(
+                                            details['user_id'],
+                                          ),
+                                          isEditing: state.isEditing,
+                                          dropdownItems: state.userList,
+                                          selectedId: state.relatedUserId,
+
+                                          onDropdownChanged: (v) {
+                                            context
+                                                .read<EmployeeFormBloc>()
+                                                .add(
+                                                  UpdateRelatedUser(v?['id']),
+                                                );
+                                          },
+                                        ),
+                                        const SizedBox(height: 12),
+                                        tr(
+                                          'PIN Code',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w400,
+                                            color: isDark
+                                                ? Colors.white70
+                                                : const Color(0xff7F7F7F),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        InfoText(
+                                          label: "PIN Code",
+                                          value:
+                                              (state
+                                                      .pinController
+                                                      .text
+                                                      ?.isNotEmpty ??
+                                                  false)
+                                              ? state.pinController.text
+                                              : '',
+                                          isEditing: state.isEditing,
+                                          controller: state.pinController,
+                                          onTextChanged: (_) => context
+                                              .read<EmployeeFormBloc>()
+                                              .add(FormFieldChanged()),
+                                        ),
+                                        const SizedBox(height: 12),
+                                        tr(
+                                          'Badge ID',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w400,
+                                            color: isDark
+                                                ? Colors.white70
+                                                : const Color(0xff7F7F7F),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        InfoText(
+                                          label: "Badge ID",
+                                          value:
+                                              (state
+                                                      .badgeController
+                                                      .text
+                                                      ?.isNotEmpty ??
+                                                  false)
+                                              ? state.badgeController.text
+                                              : '',
+                                          isEditing: state.isEditing,
+                                          controller: state.badgeController,
+                                          onTextChanged: (_) => context
+                                              .read<EmployeeFormBloc>()
+                                              .add(FormFieldChanged()),
+                                        ),
+                                        if (state.badgeController.text
+                                                .trim()
+                                                .isEmpty ||
+                                            state.badgeController.text.trim() ==
+                                                'N/A') ...[
+                                          const SizedBox(height: 12),
+                                          TextButton(
+                                            onPressed: () => context
+                                                .read<EmployeeFormBloc>()
+                                                .add(GenerateBadge()),
+                                            child: tr(
+                                              "Generate Badge",
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                color: isDark
+                                                    ? Colors.white
+                                                    : AppStyle.primaryColor,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        Divider(
-                                          height: 1,
-                                          color: isDark
-                                              ? Colors.grey[700]
-                                              : Colors.grey[200],
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.all(24.0),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              tr(
-                                                'Manager',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w400,
-                                                  color: isDark
-                                                      ? Colors.white70
-                                                      : const Color(0xff7F7F7F),
-                                                ),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              InfoText(
-                                                label: "Manager",
-                                                value: _displayName(
-                                                  details['parent_id'],
-                                                ),
-                                                isEditing: state.isEditing,
-                                                dropdownItems:
-                                                    state.managerCoachList,
-                                                selectedId: state.managerId,
-
-                                                onDropdownChanged: (v) {
-                                                  context
-                                                      .read<EmployeeFormBloc>()
-                                                      .add(
-                                                        UpdateManager(v?['id']),
-                                                      );
-                                                },
-                                              ),
-                                              const SizedBox(height: 12),
-                                              tr(
-                                                'Coach',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w400,
-                                                  color: isDark
-                                                      ? Colors.white70
-                                                      : const Color(0xff7F7F7F),
-                                                ),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              InfoText(
-                                                label: "Coach",
-                                                value: _displayName(
-                                                  details['coach_id'],
-                                                ),
-                                                isEditing: state.isEditing,
-                                                dropdownItems:
-                                                    state.managerCoachList,
-                                                selectedId: state.coachId,
-
-                                                onDropdownChanged: (v) {
-                                                  context
-                                                      .read<EmployeeFormBloc>()
-                                                      .add(
-                                                        UpdateCoach(v?['id']),
-                                                      );
-                                                },
-                                              ),
-                                              const SizedBox(height: 12),
-                                              tr(
-                                                'Employee Type',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w400,
-                                                  color: isDark
-                                                      ? Colors.white70
-                                                      : const Color(0xff7F7F7F),
-                                                ),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              InfoText(
-                                                label: "Employee Type",
-                                                value: getEmployeeTypeLabel(
-                                                  state.employeeType,
-                                                ),
-                                                isEditing: state.isEditing,
-                                                selection: employeeTypes
-                                                    .map(
-                                                      (e) => {
-                                                        "id": e["key"]!,
-                                                        "name": e["label"]!,
-                                                      },
-                                                    )
-                                                    .toList(),
-                                                selectedKey: state.employeeType,
-                                                onSelectionChanged: (key) {
-                                                  context
-                                                      .read<EmployeeFormBloc>()
-                                                      .add(
-                                                        UpdateEmployeeType(key),
-                                                      );
-                                                },
-                                              ),
-                                              const SizedBox(height: 12),
-                                              tr(
-                                                'Related User',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w400,
-                                                  color: isDark
-                                                      ? Colors.white70
-                                                      : const Color(0xff7F7F7F),
-                                                ),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              InfoText(
-                                                label: "Related User",
-                                                value: _displayName(
-                                                  details['user_id'],
-                                                ),
-                                                isEditing: state.isEditing,
-                                                dropdownItems: state.userList,
-                                                selectedId: state.relatedUserId,
-
-                                                onDropdownChanged: (v) {
-                                                  context
-                                                      .read<EmployeeFormBloc>()
-                                                      .add(
-                                                        UpdateRelatedUser(
-                                                          v?['id'],
-                                                        ),
-                                                      );
-                                                },
-                                              ),
-                                              const SizedBox(height: 12),
-                                              tr(
-                                                'PIN Code',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w400,
-                                                  color: isDark
-                                                      ? Colors.white70
-                                                      : const Color(0xff7F7F7F),
-                                                ),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              InfoText(
-                                                label: "PIN Code",
-                                                value:
-                                                    (state
-                                                        .pinController
-                                                        .text
-                                                        .isNotEmpty)
-                                                    ? state.pinController.text
-                                                    : '',
-                                                isEditing: state.isEditing,
-                                                controller: state.pinController,
-                                                onTextChanged: (_) => context
-                                                    .read<EmployeeFormBloc>()
-                                                    .add(FormFieldChanged()),
-                                              ),
-                                              const SizedBox(height: 12),
-                                              tr(
-                                                'Badge ID',
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w400,
-                                                  color: isDark
-                                                      ? Colors.white70
-                                                      : const Color(0xff7F7F7F),
-                                                ),
-                                              ),
-                                              const SizedBox(height: 8),
-                                              InfoText(
-                                                label: "Badge ID",
-                                                value:
-                                                    (state
-                                                        .badgeController
-                                                        .text
-                                                        .isNotEmpty)
-                                                    ? state.badgeController.text
-                                                    : '',
-                                                isEditing: state.isEditing,
-                                                controller:
-                                                    state.badgeController,
-                                                onTextChanged: (_) => context
-                                                    .read<EmployeeFormBloc>()
-                                                    .add(FormFieldChanged()),
-                                              ),
-                                              if (state.badgeController.text
-                                                      .trim()
-                                                      .isEmpty ||
-                                                  state.badgeController.text
-                                                          .trim() ==
-                                                      'N/A') ...[
-                                                const SizedBox(height: 12),
-                                                _generateBadgeButton(
-                                                  onPressed: state.isSaving
-                                                      ? null
-                                                      : () {
-                                                          setState(
-                                                            () =>
-                                                                _generatingBadge =
-                                                                    true,
-                                                          );
-                                                          context
-                                                              .read<
-                                                                EmployeeFormBloc
-                                                              >()
-                                                              .add(
-                                                                GenerateBadge(),
-                                                              );
-                                                        },
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                        ),
+                                        ],
                                       ],
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          ),
-                          // Save button pinned to the bottom so it stays
-                          // visible while the form scrolls.
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).scaffoldBackgroundColor,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.06),
-                                  blurRadius: 12,
-                                  offset: const Offset(0, -4),
+
+                            // Save Button
+                            SizedBox(
+                              width: double.infinity,
+                              child: ElevatedButton(
+                                onPressed: (!state.isSaving && state.hasChanges)
+                                    ? () => context
+                                          .read<EmployeeFormBloc>()
+                                          .add(SaveEmployee())
+                                    : null,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: isDark
+                                      ? Colors.white
+                                      : AppStyle.primaryColor,
+                                  foregroundColor: isDark
+                                      ? Colors.black
+                                      : Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 14,
+                                    horizontal: 16,
+                                  ),
+                                  elevation: 0,
+                                  shadowColor: Colors.transparent,
+                                  disabledBackgroundColor: isDark
+                                      ? Colors.grey[700]!
+                                      : Colors.grey[400]!,
                                 ),
-                              ],
-                            ),
-                            child: SafeArea(
-                              top: false,
-                              child: SizedBox(
-                                width: double.infinity,
-                                child: MoboSubmitButton(
-                                  label: 'Save Changes',
-                                  loadingLabel: 'Updating Employee',
-                                  isLoading: state.isSaving && _savingChanges,
-                                  onPressed:
-                                      (!state.isSaving && state.hasChanges)
-                                      ? () {
-                                          setState(() => _savingChanges = true);
-                                          context.read<EmployeeFormBloc>().add(
-                                            SaveEmployee(),
-                                          );
-                                        }
-                                      : null,
+                                child: tr(
+                                  "Save Changes",
+                                  style: TextStyle(
+                                    color: isDark ? Colors.black : Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 16,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
 
                     // Full-screen saving overlay
-                    MoboSavingGate(
-                      isSaving: state.isSaving && _generatingBadge,
-                      title: _generatingBadge
-                          ? 'Generating Badge'
-                          : 'Updating Employee',
-                      message: _generatingBadge
-                          ? 'Please wait while we generate the badge'
-                          : 'Please wait while we update the employee',
-                    ),
+                    if (state.isSaving)
+                      Center(
+                        child: LoadingAnimationWidget.fourRotatingDots(
+                          color: isDark ? Colors.white : AppStyle.primaryColor,
+                          size: 60,
+                        ),
+                      ),
                   ],
                 );
               },
@@ -1529,7 +1473,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                     height: 30,
                     width: 30,
                     decoration: BoxDecoration(
-                      color: AppStyle.primaryColor,
+                      color: isDark ? Colors.white : AppStyle.primaryColor,
                       shape: BoxShape.circle,
                       border: Border.all(
                         color: isDark ? Colors.black : Colors.white,
@@ -1539,7 +1483,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                     child: Icon(
                       HugeIcons.strokeRoundedImageAdd02,
                       size: 18,
-                      color: Colors.white,
+                      color: isDark ? Colors.black : Colors.white,
                     ),
                   ),
                 ),
@@ -1581,7 +1525,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
     bool isDark,
   ) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 24),
       decoration: BoxDecoration(
         color: isDark ? Colors.grey[850] : Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -1596,7 +1540,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(20.0),
+        padding: const EdgeInsets.all(18.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1614,11 +1558,6 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                 if (state.hasEditPermission)
                   TextButton(
                     onPressed: () => _showAddResumeDialog(context, state),
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -1640,31 +1579,21 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                   ),
               ],
             ),
-            const SizedBox(height: 18),
-            CardHeadingDivider(isDark: isDark, inset: 20),
             const SizedBox(height: 20),
             if (resumeCategories.isNotEmpty) ...[
-              ...resumeCategories.entries.toList().asMap().entries.map((e) {
-                final entry = e.value;
-                final isLastCategory = e.key == resumeCategories.length - 1;
+              ...resumeCategories.entries.map((entry) {
                 final categoryName = entry.key;
                 final categoryData = entry.value as Map<String, dynamic>;
                 final categoryId = categoryData["id"] ?? 0;
                 final items = categoryData["items"] as List? ?? [];
 
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildCategorySection(
-                      categoryName,
-                      categoryId,
-                      items,
-                      isDark,
-                      context,
-                      state,
-                    ),
-                    if (!isLastCategory) const SizedBox(height: 24),
-                  ],
+                return _buildCategorySection(
+                  categoryName,
+                  categoryId,
+                  items,
+                  isDark,
+                  context,
+                  state,
                 );
               }).toList(),
             ] else
@@ -1762,22 +1691,15 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
             isDark,
             isFirst: index == 0,
             isLast: isLast,
-            onDelete: () async {
-              final bloc = context.read<EmployeeFormBloc>();
-              final confirmed = await showMoboConfirmDialog(
-                context,
-                title: 'Delete Resume Line?',
-                itemName: (item['name'] ?? '').toString(),
-                message:
-                    'This will permanently delete this resume entry and cannot be undone.',
-              );
-              if (confirmed == true) bloc.add(DeleteResumeLine(item['id']));
-            },
+            onDelete: () => context.read<EmployeeFormBloc>().add(
+              DeleteResumeLine(item['id']),
+            ),
             onTap: state.hasEditPermission
                 ? () => _showEditResumeDialog(context, state, item, categoryId)
                 : null,
           );
         }),
+        const SizedBox(height: 10),
       ],
     );
   }
@@ -1817,7 +1739,9 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                 bottom: isLast ? 6 : 0,
                 child: Container(
                   width: 2,
-                  color: AppStyle.primaryColor.withOpacity(0.3),
+                  color: isDark
+                      ? Colors.white.withOpacity(0.3)
+                      : AppStyle.primaryColor.withOpacity(0.3),
                 ),
               ),
 
@@ -1831,7 +1755,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                       height: 12,
                       margin: EdgeInsets.only(top: 3),
                       decoration: BoxDecoration(
-                        color: AppStyle.primaryColor,
+                        color: isDark ? Colors.white : AppStyle.primaryColor,
                         shape: BoxShape.circle,
                       ),
                     ),
@@ -1847,11 +1771,9 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                         date,
                         style: TextStyle(
                           fontSize: 12,
-                          height: 1.2,
                           color: isDark ? Colors.white60 : Colors.black54,
                         ),
                       ),
-                      const SizedBox(height: 4),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -1860,45 +1782,34 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                               title,
                               style: TextStyle(
                                 fontSize: 14,
-                                height: 1.2,
                                 fontWeight: FontWeight.w600,
                                 color: isDark ? Colors.white : Colors.black,
                               ),
                             ),
                           ),
                           if (hasEditPermission && onDelete != null)
-                            SizedBox(
-                              height: 18,
-                              child: IconButton(
-                                tooltip: 'Delete',
-                                icon: const HugeIcon(
-                                  icon: HugeIcons.strokeRoundedDelete02,
-                                  size: 20,
-                                  color: Color(0xFFEF4444),
-                                ),
-                                onPressed: onDelete,
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(),
-                                style: IconButton.styleFrom(
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
+                            IconButton(
+                              icon: Icon(
+                                HugeIcons.strokeRoundedDelete03,
+                                size: 18,
+                                color: isDark ? Colors.white : Colors.black,
                               ),
+                              onPressed: onDelete,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
                             ),
                         ],
                       ),
                       if (subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 3),
                         Text(
                           subtitle,
                           style: TextStyle(
                             fontSize: 13,
-                            height: 1.2,
                             color: isDark ? Colors.white70 : Colors.black87,
                           ),
                         ),
                       ],
-                      SizedBox(height: isLast ? 0 : 16),
+                      const SizedBox(height: 8),
                     ],
                   ),
                 ),
@@ -1926,18 +1837,15 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
     final descriptionController = TextEditingController();
     Map<String, dynamic>? selectedType;
     int? selectedTypeId;
-    DateTime? startDate;
-    DateTime? endDate;
+    DateTimeRange? selectedRange;
     String? titleError;
     String? durationError;
-    String? endError;
     String? resumeError;
     bool isSaving = false;
 
     void resetErrors() {
       titleError = null;
       durationError = null;
-      endError = null;
       resumeError = null;
     }
 
@@ -1956,53 +1864,23 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
-                titlePadding: const EdgeInsets.only(top: 24),
-                title: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                title: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          tr(
-                            "Create a resume line",
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                              color: isDark ? Colors.white : Colors.black,
-                            ),
-                          ),
-                          // Close (×) at the top-right corner, as in the Add
-                          // Activity dialog.
-                          IconButton(
-                            onPressed: isSaving
-                                ? null
-                                : () => Navigator.pop(dialogContext),
-                            icon: const Icon(
-                              Icons.close,
-                              color: Colors.grey,
-                              size: 24,
-                            ),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                          ),
-                        ],
+                    tr(
+                      "Create a resume line",
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                        color: isDark ? Colors.white : Colors.black,
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    // Grey line under the heading, edge to edge across
-                    // the dialog (24 = the dialog's own title padding).
-                    PixelSnappedDivider(
-                      color: (isDark ? Colors.grey[700] : Colors.grey[200])!,
                     ),
                   ],
                 ),
                 content: Container(
                   height: resumeError != null
-                      ? MediaQuery.of(context).size.height * 0.53
-                      : MediaQuery.of(context).size.height * 0.48,
+                      ? MediaQuery.of(context).size.height * 0.45
+                      : MediaQuery.of(context).size.height * 0.40,
                   width: MediaQuery.of(context).size.width * 0.95,
                   child: Stack(
                     children: [
@@ -2062,40 +1940,39 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                       fontStyle: FontStyle.italic,
                                     ),
                                     errorText: titleError,
-                                    filled: true,
-                                    fillColor: isDark
-                                        ? Colors.grey[850]
-                                        : const Color(0xFFF2F4F6),
                                     errorBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
                                         color: Colors.red[900]!,
                                       ),
                                     ),
                                     focusedErrorBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
                                         color: Colors.red[900]!,
                                       ),
                                     ),
                                     prefixIcon: Icon(
                                       HugeIcons.strokeRoundedWork,
-                                      size: 20,
                                       color: isDark
                                           ? Colors.grey[400]
                                           : Colors.grey[500],
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.transparent,
-                                        width: 1,
+                                        color: isDark
+                                            ? Colors.white24
+                                            : Colors.transparent,
+                                        width: 1.5,
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: AppStyle.primaryColor,
+                                        color: isDark
+                                            ? Colors.white
+                                            : AppStyle.primaryColor,
                                         width: 2,
                                       ),
                                     ),
@@ -2144,24 +2021,35 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                       overflow: TextOverflow.ellipsis,
                                     );
                                   },
-                                  compareFn: (a, b) => a['id'] == b['id'],
-                                  popupProps: MoboDropdownStyle.popupProps(
-                                    isDark: isDark,
-                                    searchHint: translationService.getCached(
-                                      "Search Type",
+                                  popupProps: PopupProps.menu(
+                                    showSearchBox: true,
+                                    menuProps: MenuProps(
+                                      backgroundColor: isDark
+                                          ? Colors.grey[900]
+                                          : Colors.grey[50],
+                                      elevation: 12,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
                                     ),
-                                    itemLabel: (item) => item['name'] ?? '',
+                                    searchFieldProps: TextFieldProps(
+                                      decoration: InputDecoration(
+                                        hintText: translationService.getCached(
+                                          "Search Type",
+                                        ),
+                                        hintStyle: TextStyle(
+                                          fontWeight: FontWeight.w400,
+                                          color: isDark
+                                              ? Colors.white54
+                                              : Colors.grey[600],
+                                          fontStyle: FontStyle.italic,
+                                        ),
+                                        prefixIcon: const Icon(Icons.search),
+                                        border: OutlineInputBorder(),
+                                      ),
+                                    ),
                                   ),
                                   items: state.resumeTypeList,
-                                  dropdownButtonProps: DropdownButtonProps(
-                                    icon: HugeIcon(
-                                      icon: HugeIcons.strokeRoundedArrowDown01,
-                                      size: 22,
-                                      color: isDark
-                                          ? Colors.white
-                                          : Colors.grey[700]!,
-                                    ),
-                                  ),
                                   itemAsString: (item) => item['name'] ?? '',
                                   selectedItem: selectedType,
                                   onChanged: (value) {
@@ -2190,32 +2078,31 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                               ),
                                               prefixIcon: Icon(
                                                 HugeIcons.strokeRoundedTask01,
-                                                size: 20,
                                                 color: isDark
                                                     ? Colors.white70
                                                     : const Color(0xff7F7F7F),
                                               ),
-                                              filled: true,
-                                              fillColor: isDark
-                                                  ? Colors.grey[850]
-                                                  : const Color(0xFFF2F4F6),
                                               border: OutlineInputBorder(
                                                 borderRadius:
-                                                    BorderRadius.circular(12),
+                                                    BorderRadius.circular(8),
                                               ),
                                               enabledBorder: OutlineInputBorder(
                                                 borderRadius:
-                                                    BorderRadius.circular(12),
+                                                    BorderRadius.circular(8),
                                                 borderSide: BorderSide(
-                                                  color: Colors.transparent,
-                                                  width: 1,
+                                                  color: isDark
+                                                      ? Colors.white24
+                                                      : Colors.transparent,
+                                                  width: 1.5,
                                                 ),
                                               ),
                                               focusedBorder: OutlineInputBorder(
                                                 borderRadius:
-                                                    BorderRadius.circular(12),
+                                                    BorderRadius.circular(8),
                                                 borderSide: BorderSide(
-                                                  color: AppStyle.primaryColor,
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : AppStyle.primaryColor,
                                                   width: 2,
                                                 ),
                                               ),
@@ -2225,55 +2112,104 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                               ],
                             ),
                             const SizedBox(height: 20),
-                            _buildResumeDateField(
-                              label: 'Start Date',
-                              value: startDate,
-                              error: durationError,
-                              isDark: isDark,
-                              translationService: translationService,
-                              onTap: () async {
-                                final picked = await showDatePicker(
-                                  context: context,
-                                  initialDate: startDate ?? DateTime.now(),
-                                  firstDate: DateTime(1950),
-                                  lastDate: DateTime(2100),
-                                  builder: AppTheme.pickerBuilder,
-                                );
-                                if (picked != null) {
-                                  setDialogState(() {
-                                    startDate = picked;
-                                    durationError = null;
-                                    if (endDate != null &&
-                                        endDate!.isBefore(picked)) {
-                                      endDate = null;
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                tr(
+                                  "Duration",
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w400,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : const Color(0xff7F7F7F),
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                InkWell(
+                                  onTap: () async {
+                                    final range = await showDateRangePicker(
+                                      context: context,
+                                      firstDate: DateTime(1990),
+                                      lastDate: DateTime(2100),
+                                    );
+                                    if (range != null) {
+                                      setDialogState(() {
+                                        selectedRange = range;
+                                        durationError = null;
+                                      });
                                     }
-                                  });
-                                }
-                              },
-                            ),
-                            const SizedBox(height: 20),
-                            _buildResumeDateField(
-                              label: 'End Date',
-                              value: endDate,
-                              error: endError,
-                              isDark: isDark,
-                              translationService: translationService,
-                              onTap: () async {
-                                final picked = await showDatePicker(
-                                  context: context,
-                                  initialDate:
-                                      endDate ?? startDate ?? DateTime.now(),
-                                  firstDate: startDate ?? DateTime(1950),
-                                  lastDate: DateTime(2100),
-                                  builder: AppTheme.pickerBuilder,
-                                );
-                                if (picked != null) {
-                                  setDialogState(() {
-                                    endDate = picked;
-                                    endError = null;
-                                  });
-                                }
-                              },
+                                  },
+                                  child: InputDecorator(
+                                    decoration: InputDecoration(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                      hintText: translationService.getCached(
+                                        'Select Date →',
+                                      ),
+                                      hintStyle: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white54
+                                            : Colors.grey[600],
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                      errorText: durationError,
+                                      prefixIcon: Icon(
+                                        Icons.calendar_month,
+                                        color: isDark
+                                            ? Colors.grey[400]
+                                            : Colors.grey[500],
+                                      ),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide: BorderSide(
+                                          color: isDark
+                                              ? Colors.white24
+                                              : Colors.transparent,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide: BorderSide(
+                                          color: isDark
+                                              ? Colors.white
+                                              : AppStyle.primaryColor,
+                                          width: 2,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      selectedRange == null
+                                          ? translationService.getCached(
+                                                  "Select Date →",
+                                                ) ??
+                                                "Select Date →"
+                                          : "${selectedRange!.start.toString().split(' ')[0]} → ${selectedRange!.end.toString().split(' ')[0]}",
+                                      style: selectedRange == null
+                                          ? TextStyle(
+                                              fontWeight: FontWeight.w400,
+                                              color: isDark
+                                                  ? Colors.white54
+                                                  : Colors.grey[600],
+                                              fontStyle: FontStyle.italic,
+                                            )
+                                          : TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              color: isDark
+                                                  ? Colors.white70
+                                                  : const Color(0xff000000),
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 20),
                             Column(
@@ -2300,49 +2236,28 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                   ),
                                   maxLines: 3,
                                   decoration: InputDecoration(
-                                    // The prefix is as tall as the multi-line field and the icon is
-                                    // pinned to its top, level with the first line of text.
-                                    prefixIconConstraints: const BoxConstraints(
-                                      minWidth: 48,
-                                      minHeight: 90,
-                                    ),
-                                    prefixIcon: Align(
-                                      alignment: Alignment.topCenter,
-                                      widthFactor: 1,
-                                      heightFactor: 1,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(top: 11),
-                                        child: Icon(
-                                          HugeIcons.strokeRoundedNote01,
-                                          size: 20,
-                                          color: isDark
-                                              ? Colors.white70
-                                              : const Color(0xff7F7F7F),
-                                        ),
-                                      ),
-                                    ),
                                     contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 12,
                                       vertical: 8,
                                     ),
-                                    filled: true,
-                                    fillColor: isDark
-                                        ? Colors.grey[850]
-                                        : const Color(0xFFF2F4F6),
                                     border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.transparent,
-                                        width: 1,
+                                        color: isDark
+                                            ? Colors.white24
+                                            : Colors.transparent,
+                                        width: 1.5,
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: AppStyle.primaryColor,
+                                        color: isDark
+                                            ? Colors.white
+                                            : AppStyle.primaryColor,
                                         width: 2,
                                       ),
                                     ),
@@ -2363,84 +2278,121 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                           ],
                         ),
                       ),
+                      if (isSaving)
+                        Center(
+                          child: LoadingAnimationWidget.fourRotatingDots(
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
+                            size: 60,
+                          ),
+                        ),
                     ],
                   ),
                 ),
                 actions: [
-                  // Disabled until something in the form has changed.
-                  AnimatedBuilder(
-                    animation: Listenable.merge([
-                      titleController,
-                      descriptionController,
-                    ]),
-                    builder: (context, _) {
-                      final canSave =
-                          titleController.text.trim().isNotEmpty ||
-                          descriptionController.text.trim().isNotEmpty ||
-                          selectedTypeId != null ||
-                          startDate != null ||
-                          endDate != null;
-                      return MoboSubmitButton(
-                        label: 'Save',
-                        loadingLabel: 'Saving...',
-                        icon: HugeIcons.strokeRoundedNoteAdd,
-                        isLoading: isSaving,
-                        onPressed: canSave
-                            ? () async {
-                                setDialogState(() {
-                                  resetErrors();
-                                  titleError =
-                                      titleController.text.trim().isEmpty
-                                      ? "${translationService.getCached('Title is required')}"
-                                      : null;
-                                  durationError = startDate == null
-                                      ? "${translationService.getCached('Start date is required') ?? 'Start date is required'}"
-                                      : null;
-                                  endError = endDate == null
-                                      ? "${translationService.getCached('End date is required') ?? 'End date is required'}"
-                                      : (startDate != null &&
-                                                endDate!.isBefore(startDate!)
-                                            ? "${translationService.getCached('End date must be after start date') ?? 'End date must be after start date'}"
-                                            : null);
-                                  isSaving = true;
-                                });
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: isDark
+                                ? Colors.white
+                                : Colors.black87,
+                            backgroundColor: isDark
+                                ? Colors.grey[800]
+                                : Colors.white,
+                            side: BorderSide(
+                              color: isDark
+                                  ? Colors.white
+                                  : AppStyle.primaryColor,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: tr(
+                            "CLOSE",
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: isDark
+                                  ? Colors.white
+                                  : AppStyle.primaryColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
+                            foregroundColor: isDark
+                                ? Colors.black
+                                : Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                                  setDialogState(() {
+                                    resetErrors();
+                                    titleError =
+                                        titleController.text.trim().isEmpty
+                                        ? "${translationService.getCached('Title is required')}"
+                                        : null;
+                                    durationError = selectedRange == null
+                                        ? "${translationService.getCached('Duration is required')}"
+                                        : null;
+                                    isSaving = true;
+                                  });
 
-                                if (titleError != null ||
-                                    durationError != null ||
-                                    endError != null) {
-                                  setDialogState(() => isSaving = false);
-                                  return;
-                                }
+                                  if (titleError != null ||
+                                      durationError != null) {
+                                    setDialogState(() => isSaving = false);
+                                    return;
+                                  }
 
-                                final data = {
-                                  "employee_id": state.employeeDetails!['id'],
-                                  "name": titleController.text.trim(),
-                                  "line_type_id": selectedTypeId,
-                                  "date_start": startDate!.toString().split(
-                                    ' ',
-                                  )[0],
-                                  "date_end": endDate!.toString().split(' ')[0],
-                                  "description": descriptionController.text
-                                      .trim(),
-                                };
+                                  final data = {
+                                    "employee_id": state.employeeDetails!['id'],
+                                    "name": titleController.text.trim(),
+                                    "line_type_id": selectedTypeId,
+                                    "date_start": selectedRange!.start
+                                        .toString()
+                                        .split(' ')[0],
+                                    "date_end": selectedRange!.end
+                                        .toString()
+                                        .split(' ')[0],
+                                    "description": descriptionController.text
+                                        .trim(),
+                                  };
 
-                                final saveBloc = pageContext
-                                    .read<EmployeeFormBloc>();
-                                saveBloc.add(AddResumeLine(data));
-                                // Stay open with the button spinner until the
-                                // save finishes, then close.
-                                try {
-                                  await saveBloc.stream
-                                      .firstWhere((st) => !st.isSaving)
-                                      .timeout(const Duration(seconds: 60));
-                                } catch (_) {}
-                                if (dialogContext.mounted) {
+                                  pageContext.read<EmployeeFormBloc>().add(
+                                    AddResumeLine(data),
+                                  );
+
                                   Navigator.pop(dialogContext);
-                                }
-                              }
-                            : null,
-                      );
-                    },
+                                },
+                          child: tr(
+                            'SAVE',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? Colors.black : Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               );
@@ -2448,76 +2400,6 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
           ),
         );
       },
-    );
-  }
-
-  /// One labelled, tappable date field for the resume dialogs (start / end).
-  Widget _buildResumeDateField({
-    required String label,
-    required DateTime? value,
-    required String? error,
-    required bool isDark,
-    required LanguageProvider translationService,
-    required Future<void> Function() onTap,
-  }) {
-    final hint = translationService.getCached('Select Date') ?? 'Select Date';
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        tr(
-          label,
-          style: TextStyle(
-            fontWeight: FontWeight.w400,
-            color: isDark ? Colors.white70 : const Color(0xff7F7F7F),
-          ),
-        ),
-        const SizedBox(height: 5),
-        InkWell(
-          onTap: onTap,
-          child: InputDecorator(
-            decoration: InputDecoration(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 8,
-              ),
-              errorText: error,
-              prefixIcon: MoboCalendarIcon(
-                size: 20,
-                color: isDark ? Colors.white : Colors.grey[700]!,
-              ),
-              filled: true,
-              fillColor: isDark ? Colors.grey[850] : const Color(0xFFF2F4F6),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(
-                  color: Colors.transparent,
-                  width: 1,
-                ),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(color: AppStyle.primaryColor, width: 2),
-              ),
-            ),
-            child: Text(
-              value == null ? hint : value.toString().split(' ')[0],
-              style: value == null
-                  ? TextStyle(
-                      fontWeight: FontWeight.w400,
-                      color: isDark ? Colors.white54 : Colors.grey[600],
-                      fontStyle: FontStyle.italic,
-                    )
-                  : TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white70 : const Color(0xff000000),
-                    ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -2552,21 +2434,19 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
     }
 
     final titleController = TextEditingController(text: safeStr(item["name"]));
-    final initialTitle = titleController.text.trim();
 
     final descriptionController = TextEditingController(
-      text: safeHtmlStr(item["description"]),
+      text: safeStr(item["description"]),
     );
-    final initialDescription = descriptionController.text.trim();
 
     Map<String, dynamic>? selectedType;
     int? selectedTypeId = categoryId;
-    DateTime? startDate = initialRange?.start;
-    DateTime? endDate = initialRange?.end;
+    DateTimeRange? selectedRange = initialRange;
+    String date_start = initialStart;
+    String date_end = initialEnd;
 
     String? titleError;
     String? durationError;
-    String? endError;
     String? resumeError;
     bool isSaving = false;
 
@@ -2578,7 +2458,6 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
     void resetErrors() {
       titleError = null;
       durationError = null;
-      endError = null;
       resumeError = null;
     }
 
@@ -2598,53 +2477,23 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
-                titlePadding: const EdgeInsets.only(top: 24),
-                title: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                title: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          tr(
-                            "Edit resume line",
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 18,
-                              color: isDark ? Colors.white : Colors.black,
-                            ),
-                          ),
-                          // Close (×) at the top-right corner, as in the Add
-                          // Activity dialog.
-                          IconButton(
-                            onPressed: isSaving
-                                ? null
-                                : () => Navigator.pop(dialogContext),
-                            icon: const Icon(
-                              Icons.close,
-                              color: Colors.grey,
-                              size: 24,
-                            ),
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                          ),
-                        ],
+                    tr(
+                      "Edit resume line",
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 18,
+                        color: isDark ? Colors.white : Colors.black,
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    // Grey line under the heading, edge to edge across
-                    // the dialog (24 = the dialog's own title padding).
-                    PixelSnappedDivider(
-                      color: (isDark ? Colors.grey[700] : Colors.grey[200])!,
                     ),
                   ],
                 ),
                 content: Container(
                   height: resumeError != null
-                      ? MediaQuery.of(context).size.height * 0.53
-                      : MediaQuery.of(context).size.height * 0.48,
+                      ? MediaQuery.of(context).size.height * 0.45
+                      : MediaQuery.of(context).size.height * 0.40,
                   width: MediaQuery.of(context).size.width * 0.95,
                   child: Stack(
                     children: [
@@ -2705,40 +2554,39 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                       fontStyle: FontStyle.italic,
                                     ),
                                     errorText: titleError,
-                                    filled: true,
-                                    fillColor: isDark
-                                        ? Colors.grey[850]
-                                        : const Color(0xFFF2F4F6),
                                     errorBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
                                         color: Colors.red[900]!,
                                       ),
                                     ),
                                     focusedErrorBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
                                         color: Colors.red[900]!,
                                       ),
                                     ),
                                     prefixIcon: Icon(
                                       HugeIcons.strokeRoundedWork,
-                                      size: 20,
                                       color: isDark
                                           ? Colors.grey[400]
                                           : Colors.grey[500],
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.transparent,
-                                        width: 1,
+                                        color: isDark
+                                            ? Colors.white24
+                                            : Colors.transparent,
+                                        width: 1.5,
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: AppStyle.primaryColor,
+                                        color: isDark
+                                            ? Colors.white
+                                            : AppStyle.primaryColor,
                                         width: 2,
                                       ),
                                     ),
@@ -2788,24 +2636,35 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                       overflow: TextOverflow.ellipsis,
                                     );
                                   },
-                                  compareFn: (a, b) => a['id'] == b['id'],
-                                  popupProps: MoboDropdownStyle.popupProps(
-                                    isDark: isDark,
-                                    searchHint: translationService.getCached(
-                                      "Search Type",
+                                  popupProps: PopupProps.menu(
+                                    showSearchBox: true,
+                                    menuProps: MenuProps(
+                                      backgroundColor: isDark
+                                          ? Colors.grey[900]
+                                          : Colors.grey[50],
+                                      elevation: 12,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
                                     ),
-                                    itemLabel: (item) => item['name'] ?? '',
+                                    searchFieldProps: TextFieldProps(
+                                      decoration: InputDecoration(
+                                        hintText: translationService.getCached(
+                                          "Search Type",
+                                        ),
+                                        hintStyle: TextStyle(
+                                          fontWeight: FontWeight.w400,
+                                          color: isDark
+                                              ? Colors.white54
+                                              : Colors.grey[600],
+                                          fontStyle: FontStyle.italic,
+                                        ),
+                                        prefixIcon: const Icon(Icons.search),
+                                        border: OutlineInputBorder(),
+                                      ),
+                                    ),
                                   ),
                                   items: state.resumeTypeList,
-                                  dropdownButtonProps: DropdownButtonProps(
-                                    icon: HugeIcon(
-                                      icon: HugeIcons.strokeRoundedArrowDown01,
-                                      size: 22,
-                                      color: isDark
-                                          ? Colors.white
-                                          : Colors.grey[700]!,
-                                    ),
-                                  ),
                                   itemAsString: (item) => item['name'] ?? '',
                                   selectedItem: selectedType,
                                   onChanged: (value) {
@@ -2834,32 +2693,31 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                               ),
                                               prefixIcon: Icon(
                                                 HugeIcons.strokeRoundedTask01,
-                                                size: 20,
                                                 color: isDark
                                                     ? Colors.white70
                                                     : const Color(0xff7F7F7F),
                                               ),
-                                              filled: true,
-                                              fillColor: isDark
-                                                  ? Colors.grey[850]
-                                                  : const Color(0xFFF2F4F6),
                                               border: OutlineInputBorder(
                                                 borderRadius:
-                                                    BorderRadius.circular(12),
+                                                    BorderRadius.circular(8),
                                               ),
                                               enabledBorder: OutlineInputBorder(
                                                 borderRadius:
-                                                    BorderRadius.circular(12),
+                                                    BorderRadius.circular(8),
                                                 borderSide: BorderSide(
-                                                  color: Colors.transparent,
-                                                  width: 1,
+                                                  color: isDark
+                                                      ? Colors.white24
+                                                      : Colors.transparent,
+                                                  width: 1.5,
                                                 ),
                                               ),
                                               focusedBorder: OutlineInputBorder(
                                                 borderRadius:
-                                                    BorderRadius.circular(12),
+                                                    BorderRadius.circular(8),
                                                 borderSide: BorderSide(
-                                                  color: AppStyle.primaryColor,
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : AppStyle.primaryColor,
                                                   width: 2,
                                                 ),
                                               ),
@@ -2870,55 +2728,111 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                             ),
                             const SizedBox(height: 20),
 
-                            _buildResumeDateField(
-                              label: 'Start Date',
-                              value: startDate,
-                              error: durationError,
-                              isDark: isDark,
-                              translationService: translationService,
-                              onTap: () async {
-                                final picked = await showDatePicker(
-                                  context: context,
-                                  initialDate: startDate ?? DateTime.now(),
-                                  firstDate: DateTime(1950),
-                                  lastDate: DateTime(2100),
-                                  builder: AppTheme.pickerBuilder,
-                                );
-                                if (picked != null) {
-                                  setDialogState(() {
-                                    startDate = picked;
-                                    durationError = null;
-                                    if (endDate != null &&
-                                        endDate!.isBefore(picked)) {
-                                      endDate = null;
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                tr(
+                                  "Duration",
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w400,
+                                    color: isDark
+                                        ? Colors.white70
+                                        : const Color(0xff7F7F7F),
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                InkWell(
+                                  onTap: () async {
+                                    final range = await showDateRangePicker(
+                                      context: context,
+                                      firstDate: DateTime(1990),
+                                      lastDate: DateTime(2100),
+                                      initialDateRange: selectedRange,
+                                    );
+                                    if (range != null) {
+                                      setDialogState(() {
+                                        selectedRange = range;
+                                        date_start = range.start
+                                            .toString()
+                                            .split(' ')[0];
+                                        date_end = range.end.toString().split(
+                                          ' ',
+                                        )[0];
+                                        durationError = null;
+                                      });
                                     }
-                                  });
-                                }
-                              },
-                            ),
-                            const SizedBox(height: 20),
-                            _buildResumeDateField(
-                              label: 'End Date',
-                              value: endDate,
-                              error: endError,
-                              isDark: isDark,
-                              translationService: translationService,
-                              onTap: () async {
-                                final picked = await showDatePicker(
-                                  context: context,
-                                  initialDate:
-                                      endDate ?? startDate ?? DateTime.now(),
-                                  firstDate: startDate ?? DateTime(1950),
-                                  lastDate: DateTime(2100),
-                                  builder: AppTheme.pickerBuilder,
-                                );
-                                if (picked != null) {
-                                  setDialogState(() {
-                                    endDate = picked;
-                                    endError = null;
-                                  });
-                                }
-                              },
+                                  },
+                                  child: InputDecorator(
+                                    decoration: InputDecoration(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                      hintText: translationService.getCached(
+                                        'Select Date →',
+                                      ),
+                                      hintStyle: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white54
+                                            : Colors.grey[600],
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                      errorText: durationError,
+                                      prefixIcon: Icon(
+                                        Icons.calendar_month,
+                                        color: isDark
+                                            ? Colors.grey[400]
+                                            : Colors.grey[500],
+                                      ),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide: BorderSide(
+                                          color: isDark
+                                              ? Colors.white24
+                                              : Colors.transparent,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                      focusedBorder: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(8),
+                                        borderSide: BorderSide(
+                                          color: isDark
+                                              ? Colors.white
+                                              : AppStyle.primaryColor,
+                                          width: 2,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      selectedRange == null
+                                          ? translationService.getCached(
+                                                  "Select Date →",
+                                                ) ??
+                                                "Select Date →"
+                                          : "${selectedRange!.start.toString().split(' ')[0]} → ${selectedRange!.end.toString().split(' ')[0]}",
+                                      style: selectedRange == null
+                                          ? TextStyle(
+                                              fontWeight: FontWeight.w400,
+                                              color: isDark
+                                                  ? Colors.white54
+                                                  : Colors.grey[600],
+                                              fontStyle: FontStyle.italic,
+                                            )
+                                          : TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                              color: isDark
+                                                  ? Colors.white70
+                                                  : const Color(0xff000000),
+                                            ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 20),
 
@@ -2939,49 +2853,28 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                   controller: descriptionController,
                                   maxLines: 3,
                                   decoration: InputDecoration(
-                                    // The prefix is as tall as the multi-line field and the icon is
-                                    // pinned to its top, level with the first line of text.
-                                    prefixIconConstraints: const BoxConstraints(
-                                      minWidth: 48,
-                                      minHeight: 90,
-                                    ),
-                                    prefixIcon: Align(
-                                      alignment: Alignment.topCenter,
-                                      widthFactor: 1,
-                                      heightFactor: 1,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(top: 11),
-                                        child: Icon(
-                                          HugeIcons.strokeRoundedNote01,
-                                          size: 20,
-                                          color: isDark
-                                              ? Colors.white70
-                                              : const Color(0xff7F7F7F),
-                                        ),
-                                      ),
-                                    ),
                                     contentPadding: const EdgeInsets.symmetric(
                                       horizontal: 12,
                                       vertical: 8,
                                     ),
-                                    filled: true,
-                                    fillColor: isDark
-                                        ? Colors.grey[850]
-                                        : const Color(0xFFF2F4F6),
                                     border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.transparent,
-                                        width: 1,
+                                        color: isDark
+                                            ? Colors.white24
+                                            : Colors.transparent,
+                                        width: 1.5,
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: AppStyle.primaryColor,
+                                        color: isDark
+                                            ? Colors.white
+                                            : AppStyle.primaryColor,
                                         width: 2,
                                       ),
                                     ),
@@ -3002,86 +2895,116 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                           ],
                         ),
                       ),
+                      if (isSaving)
+                        Center(
+                          child: LoadingAnimationWidget.fourRotatingDots(
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
+                            size: 60,
+                          ),
+                        ),
                     ],
                   ),
                 ),
                 actions: [
-                  // Disabled until something in the form has changed.
-                  AnimatedBuilder(
-                    animation: Listenable.merge([
-                      titleController,
-                      descriptionController,
-                    ]),
-                    builder: (context, _) {
-                      final canSave =
-                          titleController.text.trim() != initialTitle ||
-                          descriptionController.text.trim() !=
-                              initialDescription ||
-                          selectedTypeId != categoryId ||
-                          startDate != initialRange?.start ||
-                          endDate != initialRange?.end;
-                      return MoboSubmitButton(
-                        label: 'Save',
-                        loadingLabel: 'Saving...',
-                        icon: HugeIcons.strokeRoundedNoteAdd,
-                        isLoading: isSaving,
-                        onPressed: canSave
-                            ? () async {
-                                setDialogState(() {
-                                  resetErrors();
-                                  titleError =
-                                      titleController.text.trim().isEmpty
-                                      ? "${translationService.getCached('Title is required')}"
-                                      : null;
-                                  durationError = startDate == null
-                                      ? "${translationService.getCached('Start date is required') ?? 'Start date is required'}"
-                                      : null;
-                                  endError = endDate == null
-                                      ? "${translationService.getCached('End date is required') ?? 'End date is required'}"
-                                      : (startDate != null &&
-                                                endDate!.isBefore(startDate!)
-                                            ? "${translationService.getCached('End date must be after start date') ?? 'End date must be after start date'}"
-                                            : null);
-                                  isSaving = true;
-                                });
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () => Navigator.pop(dialogContext),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: isDark
+                                ? Colors.white
+                                : Colors.black87,
+                            backgroundColor: isDark
+                                ? Colors.grey[800]
+                                : Colors.white,
+                            side: BorderSide(
+                              color: isDark
+                                  ? Colors.white
+                                  : AppStyle.primaryColor,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                          ),
+                          child: tr(
+                            "CLOSE",
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: isDark
+                                  ? Colors.white
+                                  : AppStyle.primaryColor,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
+                            foregroundColor: isDark
+                                ? Colors.black
+                                : Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 12,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                                  setDialogState(() {
+                                    resetErrors();
+                                    titleError =
+                                        titleController.text.trim().isEmpty
+                                        ? "${translationService.getCached('Title is required')}"
+                                        : null;
+                                    durationError = selectedRange == null
+                                        ? "${translationService.getCached('Duration is required')}"
+                                        : null;
+                                    isSaving = true;
+                                  });
 
-                                if (titleError != null ||
-                                    durationError != null ||
-                                    endError != null) {
-                                  setDialogState(() => isSaving = false);
-                                  return;
-                                }
+                                  if (titleError != null ||
+                                      durationError != null) {
+                                    setDialogState(() => isSaving = false);
+                                    return;
+                                  }
 
-                                final data = {
-                                  "name": titleController.text.trim(),
-                                  "line_type_id": selectedTypeId,
-                                  "date_start": startDate!.toString().split(
-                                    ' ',
-                                  )[0],
-                                  "date_end": endDate!.toString().split(' ')[0],
-                                  "description": descriptionController.text
-                                      .trim(),
-                                };
+                                  final data = {
+                                    "name": titleController.text.trim(),
+                                    "line_type_id": selectedTypeId,
+                                    "date_start": date_start,
+                                    "date_end": date_end,
+                                    "description": descriptionController.text
+                                        .trim(),
+                                  };
 
-                                final saveBloc = pageContext
-                                    .read<EmployeeFormBloc>();
-                                saveBloc.add(
-                                  UpdateResumeLine(item['id'], data),
-                                );
-                                // Stay open with the button spinner until the
-                                // save finishes, then close.
-                                try {
-                                  await saveBloc.stream
-                                      .firstWhere((st) => !st.isSaving)
-                                      .timeout(const Duration(seconds: 60));
-                                } catch (_) {}
-                                if (dialogContext.mounted) {
+                                  pageContext.read<EmployeeFormBloc>().add(
+                                    UpdateResumeLine(item['id'], data),
+                                  );
+
                                   Navigator.pop(dialogContext);
-                                }
-                              }
-                            : null,
-                      );
-                    },
+                                },
+                          child: tr(
+                            'SAVE',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              color: isDark ? Colors.black : Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               );
@@ -3100,7 +3023,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
     bool isDark,
   ) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 24),
       decoration: BoxDecoration(
         color: isDark ? Colors.grey[850] : Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -3133,11 +3056,6 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                 if (state.hasEditPermission)
                   TextButton(
                     onPressed: () => _showAddSkillDialog(context, state),
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -3159,13 +3077,9 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                   ),
               ],
             ),
-            const SizedBox(height: 18),
-            CardHeadingDivider(isDark: isDark, inset: 20),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
             if (skillCategories.isNotEmpty) ...[
-              ...skillCategories.entries.toList().asMap().entries.map((e) {
-                final entry = e.value;
-                final isLastCategory = e.key == skillCategories.length - 1;
+              ...skillCategories.entries.map((entry) {
                 final categoryName = entry.key;
                 final skills = entry.value as List<dynamic>;
                 return Column(
@@ -3180,34 +3094,28 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                       ),
                     ),
                     const SizedBox(height: 15),
-                    ...skills.asMap().entries.map((skillEntry) {
-                      final skill = skillEntry.value;
-                      return _buildSkillItem(
-                        state.hasEditPermission,
-                        skill["name"] ?? "Unknown",
-                        skill["level"] ?? "N/A",
-                        skill["progress"] ?? 0,
-                        isDark,
-                        onDelete: () async {
-                          final bloc = context.read<EmployeeFormBloc>();
-                          final confirmed = await showMoboConfirmDialog(
-                            context,
-                            title: 'Delete Skill?',
-                            itemName: (skill['name'] ?? '').toString(),
-                            message:
-                                'This will permanently delete this skill and cannot be undone.',
-                          );
-                          if (confirmed == true) {
-                            bloc.add(DeleteSkill(skill['id']));
-                          }
-                        },
-                        onTap: state.hasEditPermission
-                            ? () => _showEditSkillDialog(context, state, skill)
-                            : null,
-                        isLast: skillEntry.key == skills.length - 1,
-                      );
-                    }).toList(),
-                    if (!isLastCategory) const SizedBox(height: 24),
+                    ...skills
+                        .map(
+                          (skill) => _buildSkillItem(
+                            state.hasEditPermission,
+                            skill["name"] ?? "Unknown",
+                            skill["level"] ?? "N/A",
+                            skill["progress"] ?? 0,
+                            isDark,
+                            onDelete: () => context
+                                .read<EmployeeFormBloc>()
+                                .add(DeleteSkill(skill['id'])),
+                            onTap: state.hasEditPermission
+                                ? () => _showEditSkillDialog(
+                                    context,
+                                    state,
+                                    skill,
+                                  )
+                                : null,
+                          ),
+                        )
+                        .toList(),
+                    const SizedBox(height: 16),
                   ],
                 );
               }).toList(),
@@ -3264,10 +3172,9 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
     bool isDark, {
     VoidCallback? onDelete,
     VoidCallback? onTap,
-    bool isLast = false,
   }) {
     final skillContent = Padding(
-      padding: EdgeInsets.only(bottom: isLast ? 0 : 12.0),
+      padding: const EdgeInsets.only(bottom: 10.0, left: 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -3284,10 +3191,8 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                 ),
               ),
               Expanded(
-                flex: 5,
                 child: Text(
                   skillName,
-                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
@@ -3296,69 +3201,48 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                 ),
               ),
               const SizedBox(width: 8),
-              // Fixed share for the level label so every progress bar starts
-              // at the same x position, whatever the skill/level text is.
-              Expanded(
-                flex: 4,
-                child: Text(
-                  level,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? Colors.white60 : Colors.black54,
-                  ),
+              Text(
+                level,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? Colors.white60 : Colors.black54,
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                flex: 6,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: LinearProgressIndicator(
                     value: percent / 100,
                     minHeight: 6,
                     backgroundColor: isDark
-                        ? Colors.grey[700]
-                        : Colors.grey[300],
+                        ? Colors.white12
+                        : AppStyle.primaryColor.withOpacity(0.3),
                     valueColor: AlwaysStoppedAnimation(
-                      isDark ? Colors.grey[400]! : Colors.grey[500]!,
+                      isDark ? Colors.white70 : AppStyle.primaryColor,
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              SizedBox(
-                width: 36,
-                child: Text(
-                  "$percent%",
-                  textAlign: TextAlign.end,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? Colors.grey[400] : Colors.grey[600],
-                  ),
+              Text(
+                "$percent%",
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? Colors.white : AppStyle.primaryColor,
                 ),
               ),
-              if (hasEditPermission && onDelete != null) ...[
-                const SizedBox(width: 12),
-                SizedBox(
-                  height: 20,
-                  child: IconButton(
-                    icon: HugeIcon(
-                      icon: HugeIcons.strokeRoundedDelete02,
-                      size: 20,
-                      color: const Color(0xFFEF4444),
-                    ),
-                    onPressed: onDelete,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    style: IconButton.styleFrom(
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
+              if (hasEditPermission && onDelete != null)
+                IconButton(
+                  icon: Icon(
+                    HugeIcons.strokeRoundedDelete03,
+                    size: 18,
+                    color: isDark ? Colors.white : Colors.black,
                   ),
+                  onPressed: onDelete,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
                 ),
-              ],
             ],
           ),
         ],
@@ -3460,42 +3344,16 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              titlePadding: const EdgeInsets.only(top: 24),
-              title: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              title: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        tr(
-                          "Add new skill",
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 18,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: isSaving
-                              ? null
-                              : () => Navigator.pop(dialogContext),
-                          icon: const Icon(
-                            Icons.close,
-                            color: Colors.grey,
-                            size: 24,
-                          ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                      ],
+                  tr(
+                    "Add new skill",
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                      color: isDark ? Colors.white : Colors.black,
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  PixelSnappedDivider(
-                    color: (isDark ? Colors.grey[700] : Colors.grey[200])!,
                   ),
                 ],
               ),
@@ -3564,25 +3422,35 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                     overflow: TextOverflow.ellipsis,
                                   );
                                 },
-                                compareFn: (a, b) => a['id'] == b['id'],
-                                popupProps: MoboDropdownStyle.popupProps(
-                                  isDark: isDark,
-                                  searchHint: translationService.getCached(
-                                    "Search Skill Type",
+                                popupProps: PopupProps.menu(
+                                  showSearchBox: true,
+                                  menuProps: MenuProps(
+                                    backgroundColor: isDark
+                                        ? Colors.grey[900]
+                                        : Colors.grey[50],
+                                    elevation: 12,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
                                   ),
-                                  itemLabel: (item) => item['name'] ?? '',
+                                  searchFieldProps: TextFieldProps(
+                                    decoration: InputDecoration(
+                                      hintText: translationService.getCached(
+                                        "Search Skill Type",
+                                      ),
+                                      hintStyle: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white54
+                                            : Colors.grey[600],
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                      prefixIcon: const Icon(Icons.search),
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
                                 ),
                                 items: state.skillTypeList,
-                                dropdownButtonProps: DropdownButtonProps(
-                                  icon: HugeIcon(
-                                    icon: HugeIcons.strokeRoundedArrowDown01,
-                                    size: 22,
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.grey[700]!,
-                                  ),
-                                ),
-
                                 itemAsString: (item) => item['name'] ?? '',
                                 selectedItem: selectedSkillType,
                                 onChanged: (value) async {
@@ -3637,24 +3505,24 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                           : Colors.grey[600],
                                       fontStyle: FontStyle.italic,
                                     ),
-                                    filled: true,
-                                    fillColor: isDark
-                                        ? Colors.grey[850]
-                                        : const Color(0xFFF2F4F6),
                                     border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.transparent,
-                                        width: 1,
+                                        color: isDark
+                                            ? Colors.white24
+                                            : Colors.transparent,
+                                        width: 1.5,
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: AppStyle.primaryColor,
+                                        color: isDark
+                                            ? Colors.white
+                                            : AppStyle.primaryColor,
                                         width: 2,
                                       ),
                                     ),
@@ -3678,9 +3546,6 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                               ),
                               const SizedBox(height: 5),
                               DropdownSearch<Map<String, dynamic>>(
-                                key: ValueKey(
-                                  'skills-${skills.length}-${skills.isEmpty ? 0 : skills.first['id']}',
-                                ),
                                 dropdownBuilder: (context, selectedItem) {
                                   if (selectedItem == null) {
                                     return Text(
@@ -3707,25 +3572,35 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                     overflow: TextOverflow.ellipsis,
                                   );
                                 },
-                                compareFn: (a, b) => a['id'] == b['id'],
-                                popupProps: MoboDropdownStyle.popupProps(
-                                  isDark: isDark,
-                                  searchHint: translationService.getCached(
-                                    "Search Skill",
+                                popupProps: PopupProps.menu(
+                                  showSearchBox: true,
+                                  menuProps: MenuProps(
+                                    backgroundColor: isDark
+                                        ? Colors.grey[900]
+                                        : Colors.grey[50],
+                                    elevation: 12,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
                                   ),
-                                  itemLabel: (item) => item['name'] ?? '',
+                                  searchFieldProps: TextFieldProps(
+                                    decoration: InputDecoration(
+                                      hintText: translationService.getCached(
+                                        "Search Skill",
+                                      ),
+                                      hintStyle: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white54
+                                            : Colors.grey[600],
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                      prefixIcon: const Icon(Icons.search),
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
                                 ),
                                 items: skills,
-                                dropdownButtonProps: DropdownButtonProps(
-                                  icon: HugeIcon(
-                                    icon: HugeIcons.strokeRoundedArrowDown01,
-                                    size: 22,
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.grey[700]!,
-                                  ),
-                                ),
-
                                 itemAsString: (item) => item['name'] ?? '',
                                 selectedItem: selectedSkill,
                                 onChanged: (value) {
@@ -3750,24 +3625,24 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                           : Colors.grey[600],
                                       fontStyle: FontStyle.italic,
                                     ),
-                                    filled: true,
-                                    fillColor: isDark
-                                        ? Colors.grey[850]
-                                        : const Color(0xFFF2F4F6),
                                     border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.transparent,
-                                        width: 1,
+                                        color: isDark
+                                            ? Colors.white24
+                                            : Colors.transparent,
+                                        width: 1.5,
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: AppStyle.primaryColor,
+                                        color: isDark
+                                            ? Colors.white
+                                            : AppStyle.primaryColor,
                                         width: 2,
                                       ),
                                     ),
@@ -3791,9 +3666,6 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                               ),
                               const SizedBox(height: 5),
                               DropdownSearch<Map<String, dynamic>>(
-                                key: ValueKey(
-                                  'skillLevels-${skillLevels.length}-${skillLevels.isEmpty ? 0 : skillLevels.first['id']}',
-                                ),
                                 dropdownBuilder: (context, selectedItem) {
                                   if (selectedItem == null) {
                                     return Text(
@@ -3820,25 +3692,35 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                     overflow: TextOverflow.ellipsis,
                                   );
                                 },
-                                compareFn: (a, b) => a['id'] == b['id'],
-                                popupProps: MoboDropdownStyle.popupProps(
-                                  isDark: isDark,
-                                  searchHint: translationService.getCached(
-                                    "Search Skill Level",
+                                popupProps: PopupProps.menu(
+                                  showSearchBox: true,
+                                  menuProps: MenuProps(
+                                    backgroundColor: isDark
+                                        ? Colors.grey[900]
+                                        : Colors.grey[50],
+                                    elevation: 12,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
                                   ),
-                                  itemLabel: (item) => item['name'] ?? '',
+                                  searchFieldProps: TextFieldProps(
+                                    decoration: InputDecoration(
+                                      hintText: translationService.getCached(
+                                        "Search Skill Level",
+                                      ),
+                                      hintStyle: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white54
+                                            : Colors.grey[600],
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                      prefixIcon: const Icon(Icons.search),
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
                                 ),
                                 items: skillLevels,
-                                dropdownButtonProps: DropdownButtonProps(
-                                  icon: HugeIcon(
-                                    icon: HugeIcons.strokeRoundedArrowDown01,
-                                    size: 22,
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.grey[700]!,
-                                  ),
-                                ),
-
                                 itemAsString: (item) => item['name'] ?? '',
                                 selectedItem: selectedSkillLevel,
                                 onChanged: (value) {
@@ -3863,24 +3745,24 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                           : Colors.grey[600],
                                       fontStyle: FontStyle.italic,
                                     ),
-                                    filled: true,
-                                    fillColor: isDark
-                                        ? Colors.grey[850]
-                                        : const Color(0xFFF2F4F6),
                                     border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.transparent,
-                                        width: 1,
+                                        color: isDark
+                                            ? Colors.white24
+                                            : Colors.transparent,
+                                        width: 1.5,
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: AppStyle.primaryColor,
+                                        color: isDark
+                                            ? Colors.white
+                                            : AppStyle.primaryColor,
                                         width: 2,
                                       ),
                                     ),
@@ -3892,79 +3774,134 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                         ],
                       ),
                     ),
+                    if (isSaving)
+                      Center(
+                        child: LoadingAnimationWidget.fourRotatingDots(
+                          color: isDark ? Colors.white : AppStyle.primaryColor,
+                          size: 60,
+                        ),
+                      ),
                   ],
                 ),
               ),
               actions: [
-                MoboSubmitButton(
-                  label: 'Save',
-                  loadingLabel: 'Saving...',
-                  icon: HugeIcons.strokeRoundedNoteAdd,
-                  isLoading: isSaving,
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          setDialogState(() {
-                            resetError();
-                            isSaving = true;
-                          });
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: isDark
+                              ? Colors.white
+                              : Colors.black87,
+                          backgroundColor: isDark
+                              ? Colors.grey[800]
+                              : Colors.white,
+                          side: BorderSide(
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: tr(
+                          "CLOSE",
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isDark
+                              ? Colors.white
+                              : AppStyle.primaryColor,
+                          foregroundColor: isDark ? Colors.black : Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                setDialogState(() {
+                                  resetError();
+                                  isSaving = true;
+                                });
 
-                          if (selectedSkillTypeId == null ||
-                              selectedSkillId == null ||
-                              selectedSkillLevelId == null) {
-                            setDialogState(() {
-                              skillError =
-                                  "${translationService.getCached('Please select skill type, skill, and level')}";
-                              isSaving = false;
-                            });
-                            return;
-                          }
-                          final skillCategories =
-                              state.employeeDetails?['skill_categories']
-                                  as Map<String, dynamic>?;
-                          bool alreadyExists = false;
-                          if (skillCategories != null) {
-                            for (var category in skillCategories.values) {
-                              if (category is List) {
-                                for (var skill in category) {
-                                  if (skill['skillId'] == selectedSkillId) {
-                                    alreadyExists = true;
-                                    break;
+                                if (selectedSkillTypeId == null ||
+                                    selectedSkillId == null ||
+                                    selectedSkillLevelId == null) {
+                                  setDialogState(() {
+                                    skillError =
+                                        "${translationService.getCached('Please select skill type, skill, and level')}";
+                                    isSaving = false;
+                                  });
+                                  return;
+                                }
+                                final skillCategories =
+                                    state.employeeDetails?['skill_categories']
+                                        as Map<String, dynamic>?;
+                                bool alreadyExists = false;
+                                if (skillCategories != null) {
+                                  for (var category in skillCategories.values) {
+                                    if (category is List) {
+                                      for (var skill in category) {
+                                        if (skill['skillId'] ==
+                                            selectedSkillId) {
+                                          alreadyExists = true;
+                                          break;
+                                        }
+                                      }
+                                    }
+                                    if (alreadyExists) break;
                                   }
                                 }
-                              }
-                              if (alreadyExists) break;
-                            }
-                          }
 
-                          if (alreadyExists) {
-                            setDialogState(() {
-                              skillError =
-                                  "${translationService.getCached('Two levels for the same skill is not allowed')}";
-                              isSaving = false;
-                            });
-                            return;
-                          }
+                                if (alreadyExists) {
+                                  setDialogState(() {
+                                    skillError =
+                                        "${translationService.getCached('Two levels for the same skill is not allowed')}";
+                                    isSaving = false;
+                                  });
+                                  return;
+                                }
 
-                          final data = {
-                            "employee_id": state.employeeDetails!['id'],
-                            "skill_id": selectedSkillId,
-                            "skill_level_id": selectedSkillLevelId,
-                            "skill_type_id": selectedSkillTypeId,
-                          };
-                          final saveBloc = pageContext.read<EmployeeFormBloc>();
-                          saveBloc.add(AddSkill(data));
-                          // Stay open with the button spinner until the
-                          // save finishes, then close.
-                          try {
-                            await saveBloc.stream
-                                .firstWhere((st) => !st.isSaving)
-                                .timeout(const Duration(seconds: 60));
-                          } catch (_) {}
-                          if (dialogContext.mounted) {
-                            Navigator.pop(dialogContext);
-                          }
-                        },
+                                final data = {
+                                  "employee_id": state.employeeDetails!['id'],
+                                  "skill_id": selectedSkillId,
+                                  "skill_level_id": selectedSkillLevelId,
+                                  "skill_type_id": selectedSkillTypeId,
+                                };
+                                pageContext.read<EmployeeFormBloc>().add(
+                                  AddSkill(data),
+                                );
+
+                                Navigator.pop(dialogContext);
+                              },
+                        child: tr(
+                          'SAVE',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.black : Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             );
@@ -4002,7 +3939,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
       (item) => item['name'] == currentType,
       orElse: () => <String, dynamic>{},
     );
-    selectedSkillTypeId = selectedSkillType['id'];
+    selectedSkillTypeId = selectedSkillType!['id'];
 
     void resetError() {
       skillError = null;
@@ -4056,45 +3993,6 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
               backgroundColor: isDark ? const Color(0xFF2A2A2A) : Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
-              ),
-              titlePadding: const EdgeInsets.only(top: 24),
-              title: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        tr(
-                          "Edit skill",
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 18,
-                            color: isDark ? Colors.white : Colors.black,
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: isSaving
-                              ? null
-                              : () => Navigator.pop(dialogContext),
-                          icon: const Icon(
-                            Icons.close,
-                            color: Colors.grey,
-                            size: 24,
-                          ),
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  PixelSnappedDivider(
-                    color: (isDark ? Colors.grey[700] : Colors.grey[200])!,
-                  ),
-                ],
               ),
               content: Container(
                 height: skillError != null
@@ -4162,25 +4060,35 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                     overflow: TextOverflow.ellipsis,
                                   );
                                 },
-                                compareFn: (a, b) => a['id'] == b['id'],
-                                popupProps: MoboDropdownStyle.popupProps(
-                                  isDark: isDark,
-                                  searchHint: translationService.getCached(
-                                    "Search Skill Type",
+                                popupProps: PopupProps.menu(
+                                  showSearchBox: true,
+                                  menuProps: MenuProps(
+                                    backgroundColor: isDark
+                                        ? Colors.grey[900]
+                                        : Colors.grey[50],
+                                    elevation: 12,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
                                   ),
-                                  itemLabel: (item) => item['name'] ?? '',
+                                  searchFieldProps: TextFieldProps(
+                                    decoration: InputDecoration(
+                                      hintText: translationService.getCached(
+                                        "Search Skill Type",
+                                      ),
+                                      hintStyle: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white54
+                                            : Colors.grey[600],
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                      prefixIcon: const Icon(Icons.search),
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
                                 ),
                                 items: state.skillTypeList,
-                                dropdownButtonProps: DropdownButtonProps(
-                                  icon: HugeIcon(
-                                    icon: HugeIcons.strokeRoundedArrowDown01,
-                                    size: 22,
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.grey[700]!,
-                                  ),
-                                ),
-
                                 itemAsString: (item) => item['name'] ?? '',
                                 selectedItem: selectedSkillType,
                                 onChanged: (value) async {
@@ -4235,24 +4143,24 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                           : Colors.grey[600],
                                       fontStyle: FontStyle.italic,
                                     ),
-                                    filled: true,
-                                    fillColor: isDark
-                                        ? Colors.grey[850]
-                                        : const Color(0xFFF2F4F6),
                                     border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.transparent,
-                                        width: 1,
+                                        color: isDark
+                                            ? Colors.white24
+                                            : Colors.transparent,
+                                        width: 1.5,
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: AppStyle.primaryColor,
+                                        color: isDark
+                                            ? Colors.white
+                                            : AppStyle.primaryColor,
                                         width: 2,
                                       ),
                                     ),
@@ -4277,9 +4185,6 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                               ),
                               const SizedBox(height: 5),
                               DropdownSearch<Map<String, dynamic>>(
-                                key: ValueKey(
-                                  'skills-${skills.length}-${skills.isEmpty ? 0 : skills.first['id']}',
-                                ),
                                 dropdownBuilder: (context, selectedItem) {
                                   if (selectedItem == null) {
                                     return Text(
@@ -4306,25 +4211,35 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                     overflow: TextOverflow.ellipsis,
                                   );
                                 },
-                                compareFn: (a, b) => a['id'] == b['id'],
-                                popupProps: MoboDropdownStyle.popupProps(
-                                  isDark: isDark,
-                                  searchHint: translationService.getCached(
-                                    "Search Skill",
+                                popupProps: PopupProps.menu(
+                                  showSearchBox: true,
+                                  menuProps: MenuProps(
+                                    backgroundColor: isDark
+                                        ? Colors.grey[900]
+                                        : Colors.grey[50],
+                                    elevation: 12,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
                                   ),
-                                  itemLabel: (item) => item['name'] ?? '',
+                                  searchFieldProps: TextFieldProps(
+                                    decoration: InputDecoration(
+                                      hintText: translationService.getCached(
+                                        "Search Skill",
+                                      ),
+                                      hintStyle: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white54
+                                            : Colors.grey[600],
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                      prefixIcon: const Icon(Icons.search),
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
                                 ),
                                 items: skills,
-                                dropdownButtonProps: DropdownButtonProps(
-                                  icon: HugeIcon(
-                                    icon: HugeIcons.strokeRoundedArrowDown01,
-                                    size: 22,
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.grey[700]!,
-                                  ),
-                                ),
-
                                 itemAsString: (item) => item['name'] ?? '',
                                 selectedItem: selectedSkill,
                                 onChanged: (value) {
@@ -4349,24 +4264,24 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                           : Colors.grey[600],
                                       fontStyle: FontStyle.italic,
                                     ),
-                                    filled: true,
-                                    fillColor: isDark
-                                        ? Colors.grey[850]
-                                        : const Color(0xFFF2F4F6),
                                     border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.transparent,
-                                        width: 1,
+                                        color: isDark
+                                            ? Colors.white24
+                                            : Colors.transparent,
+                                        width: 1.5,
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: AppStyle.primaryColor,
+                                        color: isDark
+                                            ? Colors.white
+                                            : AppStyle.primaryColor,
                                         width: 2,
                                       ),
                                     ),
@@ -4391,28 +4306,35 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                               ),
                               const SizedBox(height: 5),
                               DropdownSearch<Map<String, dynamic>>(
-                                key: ValueKey(
-                                  'skillLevels-${skillLevels.length}-${skillLevels.isEmpty ? 0 : skillLevels.first['id']}',
-                                ),
-                                compareFn: (a, b) => a['id'] == b['id'],
-                                popupProps: MoboDropdownStyle.popupProps(
-                                  isDark: isDark,
-                                  searchHint: translationService.getCached(
-                                    "Search Skill Level",
+                                popupProps: PopupProps.menu(
+                                  showSearchBox: true,
+                                  menuProps: MenuProps(
+                                    backgroundColor: isDark
+                                        ? Colors.grey[900]
+                                        : Colors.grey[50],
+                                    elevation: 12,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
                                   ),
-                                  itemLabel: (item) => item['name'] ?? '',
+                                  searchFieldProps: TextFieldProps(
+                                    decoration: InputDecoration(
+                                      hintText: translationService.getCached(
+                                        "Search Skill Level",
+                                      ),
+                                      hintStyle: TextStyle(
+                                        fontWeight: FontWeight.w400,
+                                        color: isDark
+                                            ? Colors.white54
+                                            : Colors.grey[600],
+                                        fontStyle: FontStyle.italic,
+                                      ),
+                                      prefixIcon: const Icon(Icons.search),
+                                      border: OutlineInputBorder(),
+                                    ),
+                                  ),
                                 ),
                                 items: skillLevels,
-                                dropdownButtonProps: DropdownButtonProps(
-                                  icon: HugeIcon(
-                                    icon: HugeIcons.strokeRoundedArrowDown01,
-                                    size: 22,
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.grey[700]!,
-                                  ),
-                                ),
-
                                 itemAsString: (item) => item['name'] ?? '',
                                 selectedItem: selectedSkillLevel,
                                 onChanged: (value) {
@@ -4437,24 +4359,24 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                                           : Colors.grey[600],
                                       fontStyle: FontStyle.italic,
                                     ),
-                                    filled: true,
-                                    fillColor: isDark
-                                        ? Colors.grey[850]
-                                        : const Color(0xFFF2F4F6),
                                     border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                     enabledBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: Colors.transparent,
-                                        width: 1,
+                                        color: isDark
+                                            ? Colors.white24
+                                            : Colors.transparent,
+                                        width: 1.5,
                                       ),
                                     ),
                                     focusedBorder: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(8),
                                       borderSide: BorderSide(
-                                        color: AppStyle.primaryColor,
+                                        color: isDark
+                                            ? Colors.white
+                                            : AppStyle.primaryColor,
                                         width: 2,
                                       ),
                                     ),
@@ -4466,53 +4388,107 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                         ],
                       ),
                     ),
+                    if (isSaving)
+                      Center(
+                        child: LoadingAnimationWidget.fourRotatingDots(
+                          color: isDark ? Colors.white : AppStyle.primaryColor,
+                          size: 60,
+                        ),
+                      ),
                   ],
                 ),
               ),
               actions: [
-                MoboSubmitButton(
-                  label: 'Save',
-                  loadingLabel: 'Saving...',
-                  icon: HugeIcons.strokeRoundedNoteAdd,
-                  isLoading: isSaving,
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          setDialogState(() {
-                            resetError();
-                            isSaving = true;
-                          });
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: isDark
+                              ? Colors.white
+                              : Colors.black87,
+                          backgroundColor: isDark
+                              ? Colors.grey[800]
+                              : Colors.white,
+                          side: BorderSide(
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: tr(
+                          "CLOSE",
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isDark
+                              ? Colors.white
+                              : AppStyle.primaryColor,
+                          foregroundColor: isDark ? Colors.black : Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                setDialogState(() {
+                                  resetError();
+                                  isSaving = true;
+                                });
 
-                          if (selectedSkillTypeId == null ||
-                              selectedSkillId == null ||
-                              selectedSkillLevelId == null) {
-                            setDialogState(() {
-                              skillError =
-                                  "${translationService.getCached('Please select skill type, skill, and level')}";
-                              isSaving = false;
-                            });
-                            return;
-                          }
+                                if (selectedSkillTypeId == null ||
+                                    selectedSkillId == null ||
+                                    selectedSkillLevelId == null) {
+                                  setDialogState(() {
+                                    skillError =
+                                        "${translationService.getCached('Please select skill type, skill, and level')}";
+                                    isSaving = false;
+                                  });
+                                  return;
+                                }
 
-                          final data = {
-                            "skill_id": selectedSkillId,
-                            "skill_level_id": selectedSkillLevelId,
-                            "skill_type_id": selectedSkillTypeId,
-                          };
+                                final data = {
+                                  "skill_id": selectedSkillId,
+                                  "skill_level_id": selectedSkillLevelId,
+                                  "skill_type_id": selectedSkillTypeId,
+                                };
 
-                          final saveBloc = pageContext.read<EmployeeFormBloc>();
-                          saveBloc.add(UpdateSkill(skill['id'], data));
-                          // Stay open with the button spinner until the
-                          // save finishes, then close.
-                          try {
-                            await saveBloc.stream
-                                .firstWhere((st) => !st.isSaving)
-                                .timeout(const Duration(seconds: 60));
-                          } catch (_) {}
-                          if (dialogContext.mounted) {
-                            Navigator.pop(dialogContext);
-                          }
-                        },
+                                pageContext.read<EmployeeFormBloc>().add(
+                                  UpdateSkill(skill['id'], data),
+                                );
+
+                                Navigator.pop(dialogContext);
+                              },
+                        child: tr(
+                          'SAVE',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.black : Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             );
@@ -4532,7 +4508,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
     final badgeText = state.badgeController.text.trim();
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 24),
       decoration: BoxDecoration(
         color: isDark ? Colors.grey[850] : Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -4547,7 +4523,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(20.0),
+        padding: const EdgeInsets.all(18.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -4559,8 +4535,6 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                 color: isDark ? Colors.white : const Color(0xFF1A1A1A),
               ),
             ),
-            const SizedBox(height: 18),
-            CardHeadingDivider(isDark: isDark, inset: 20),
             const SizedBox(height: 20),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -4619,7 +4593,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                   ),
                 ),
                 Text(
-                  (state.pinController.text.isNotEmpty)
+                  (state.pinController.text?.isNotEmpty ?? false)
                       ? state.pinController.text
                       : 'N/A',
                   style: TextStyle(
@@ -4643,7 +4617,7 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
                   ),
                 ),
                 Text(
-                  (state.badgeController.text.isNotEmpty)
+                  (state.badgeController.text?.isNotEmpty ?? false)
                       ? state.badgeController.text
                       : 'N/A',
                   style: TextStyle(
@@ -4656,10 +4630,23 @@ class _EmployeeFormPageState extends State<EmployeeFormPage> {
               ],
             ),
             if (badgeText.isEmpty || badgeText == 'N/A') ...[
-              const SizedBox(height: 6),
-              _generateBadgeButton(
-                onPressed: () =>
-                    context.read<EmployeeFormBloc>().add(GenerateBadge()),
+              SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(""),
+                  TextButton(
+                    onPressed: () =>
+                        context.read<EmployeeFormBloc>().add(GenerateBadge()),
+                    child: tr(
+                      "Generate Badge",
+                      style: TextStyle(
+                        fontWeight: FontWeight.w500,
+                        color: isDark ? Colors.white : AppStyle.primaryColor,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],

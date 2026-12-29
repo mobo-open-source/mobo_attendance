@@ -1,12 +1,8 @@
-import '../../../../CommonWidgets/shared/widgets/mobo_submit_button.dart';
-import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_dropdown_style.dart';
-import 'package:mobo_attendance/CommonWidgets/shared/utils/app_theme.dart';
 import 'dart:convert';
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hugeicons/hugeicons.dart';
-import '../../../../CommonWidgets/shared/widgets/mobo_saving_dialog.dart';
 import 'package:loading_animation_widget/loading_animation_widget.dart';
 import '../../../../../CommonWidgets/globals.dart';
 import '../../../../../CommonWidgets/shared/widgets/snackbar.dart';
@@ -73,7 +69,7 @@ class _CreateEmployeeViewState extends State<CreateEmployeeView> {
   @override
   void dispose() {
     // Reset form state when leaving the page
-    _bloc?.add(ResetForm());
+    _bloc?.add( ResetForm());
     _spouseDobController.dispose();
     _dobController.dispose();
     _visaExpiryController.dispose();
@@ -147,7 +143,7 @@ class _CreateEmployeeViewState extends State<CreateEmployeeView> {
               context,
               "Employee created successfully",
             );
-            _bloc?.add(ResetForm());
+            _bloc?.add( ResetForm());
             Future.delayed(const Duration(seconds: 3), () {
               ReviewService().checkAndShowRating(context);
             });
@@ -227,7 +223,9 @@ class _CreateEmployeeViewState extends State<CreateEmployeeView> {
                                               child: Icon(
                                                 Icons.person,
                                                 size: 60,
-                                                color: AppStyle.primaryColor,
+                                                color: isDark
+                                                    ? Colors.white
+                                                    : AppStyle.primaryColor,
                                               ),
                                             ),
                                     ),
@@ -237,7 +235,9 @@ class _CreateEmployeeViewState extends State<CreateEmployeeView> {
                                       child: Container(
                                         padding: const EdgeInsets.all(6),
                                         decoration: BoxDecoration(
-                                          color: AppStyle.primaryColor,
+                                          color: isDark
+                                              ? Colors.white
+                                              : AppStyle.primaryColor,
                                           shape: BoxShape.circle,
                                         ),
                                         child: const Icon(
@@ -619,13 +619,13 @@ class _CreateEmployeeViewState extends State<CreateEmployeeView> {
                                                 ),
                                               ),
                                               IconButton(
-                                                icon: HugeIcon(
-                                                  icon: HugeIcons
-                                                      .strokeRoundedDelete02,
-                                                  size: 20,
-                                                  color: const Color(
-                                                    0xFFEF4444,
-                                                  ),
+                                                icon: Icon(
+                                                  HugeIcons
+                                                      .strokeRoundedDelete03,
+                                                  size: 18,
+                                                  color: isDark
+                                                      ? Colors.white
+                                                      : Colors.black,
                                                 ),
                                                 onPressed: () => context
                                                     .read<EmployeeCreateBloc>()
@@ -2162,14 +2162,52 @@ class _CreateEmployeeViewState extends State<CreateEmployeeView> {
                     // ── Submit Button ──────────────────────────────────────────────────────
                     BlocBuilder<EmployeeCreateBloc, EmployeeCreateState>(
                       builder: (context, state) {
-                        return MoboSubmitButton(
-                          label: 'Create Employee',
-                          loadingLabel: 'Creating Employee',
-                          icon: HugeIcons.strokeRoundedNoteAdd,
-                          isLoading: state.isSaving,
-                          onPressed: () => context
-                              .read<EmployeeCreateBloc>()
-                              .add(CreateEmployee()),
+                        return SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: state.isSaving
+                                ? null
+                                : () => context.read<EmployeeCreateBloc>().add(
+                                    CreateEmployee(),
+                                  ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: isDark
+                                  ? Colors.white
+                                  : AppStyle.primaryColor,
+                              foregroundColor: isDark
+                                  ? Colors.black
+                                  : Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                              elevation: 0,
+                              shadowColor: Colors.transparent,
+                              disabledBackgroundColor: isDark
+                                  ? Colors.grey[700]!
+                                  : Colors.grey[400]!,
+                            ),
+                            icon: Icon(
+                              HugeIcons.strokeRoundedNoteAdd,
+                              color: isDark ? Colors.black : Colors.white,
+                              size: 20,
+                            ),
+                            label: state.isSaving
+                                ? LoadingAnimationWidget.threeArchedCircle(
+                                    color: isDark ? Colors.black : Colors.white,
+                                    size: 20,
+                                  )
+                                : tr(
+                                    "Create Employee",
+                                    style: TextStyle(
+                                      color: isDark
+                                          ? Colors.black
+                                          : Colors.white,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                          ),
                         );
                       },
                     ),
@@ -2177,6 +2215,15 @@ class _CreateEmployeeViewState extends State<CreateEmployeeView> {
                   ],
                 ),
               ),
+
+              // Full-screen loading overlay during save
+              if (state.isSaving)
+                Center(
+                  child: LoadingAnimationWidget.fourRotatingDots(
+                    color: AppStyle.primaryColor,
+                    size: 60,
+                  ),
+                ),
             ],
           );
         },
@@ -2329,7 +2376,7 @@ class _ResumeLineDialogState extends State<ResumeLineDialog> {
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: BorderSide(
-                          color: AppStyle.primaryColor,
+                          color: isDark ? Colors.white : AppStyle.primaryColor,
                           width: 2,
                         ),
                       ),
@@ -2376,11 +2423,16 @@ class _ResumeLineDialogState extends State<ResumeLineDialog> {
                         overflow: TextOverflow.ellipsis,
                       );
                     },
-                    compareFn: (a, b) => a['id'] == b['id'],
-                    popupProps: MoboDropdownStyle.popupProps(
-                      isDark: isDark,
-                      searchHint: "Search",
-                      itemLabel: (item) => item['name'] ?? '',
+                    popupProps: PopupProps.menu(
+                      menuProps: MenuProps(
+                        backgroundColor: isDark
+                            ? Colors.grey[900]
+                            : Colors.grey[50],
+                        elevation: 12,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
 
                     items: state.resumeTypes,
@@ -2392,15 +2444,6 @@ class _ResumeLineDialogState extends State<ResumeLineDialog> {
                         _selectedTypeId = value?['id'];
                       });
                     },
-                    dropdownButtonProps: DropdownButtonProps(
-                      icon: HugeIcon(
-                        icon: HugeIcons.strokeRoundedArrowDown01,
-                        size: 22,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white
-                            : Colors.grey[700]!,
-                      ),
-                    ),
                     dropdownDecoratorProps: DropDownDecoratorProps(
                       dropdownSearchDecoration: InputDecoration(
                         contentPadding: const EdgeInsets.symmetric(
@@ -2432,7 +2475,9 @@ class _ResumeLineDialogState extends State<ResumeLineDialog> {
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                           borderSide: BorderSide(
-                            color: AppStyle.primaryColor,
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
                             width: 2,
                           ),
                         ),
@@ -2457,7 +2502,11 @@ class _ResumeLineDialogState extends State<ResumeLineDialog> {
                   const SizedBox(height: 5),
                   InkWell(
                     onTap: () async {
-                      final range = await AppTheme.pickDateRange(context);
+                      final range = await showDateRangePicker(
+                        context: context,
+                        firstDate: DateTime(1990),
+                        lastDate: DateTime(2100),
+                      );
                       if (range != null) {
                         setState(() {
                           _selectedRange = range;
@@ -2495,7 +2544,9 @@ class _ResumeLineDialogState extends State<ResumeLineDialog> {
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                           borderSide: BorderSide(
-                            color: AppStyle.primaryColor,
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
                             width: 2,
                           ),
                         ),
@@ -2572,7 +2623,7 @@ class _ResumeLineDialogState extends State<ResumeLineDialog> {
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: BorderSide(
-                          color: AppStyle.primaryColor,
+                          color: isDark ? Colors.white : AppStyle.primaryColor,
                           width: 2,
                         ),
                       ),
@@ -2594,7 +2645,9 @@ class _ResumeLineDialogState extends State<ResumeLineDialog> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: isDark ? Colors.white : Colors.black87,
                   backgroundColor: isDark ? Colors.grey[800] : Colors.white,
-                  side: BorderSide(color: AppStyle.primaryColor),
+                  side: BorderSide(
+                    color: isDark ? Colors.white : AppStyle.primaryColor,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -2603,7 +2656,7 @@ class _ResumeLineDialogState extends State<ResumeLineDialog> {
                   "CLOSE",
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: AppStyle.primaryColor,
+                    color: isDark ? Colors.white : AppStyle.primaryColor,
                   ),
                 ),
               ),
@@ -2612,8 +2665,10 @@ class _ResumeLineDialogState extends State<ResumeLineDialog> {
             Expanded(
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppStyle.primaryColor,
-                  foregroundColor: Colors.white,
+                  backgroundColor: isDark
+                      ? Colors.white
+                      : AppStyle.primaryColor,
+                  foregroundColor: isDark ? Colors.black : Colors.white,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
                     vertical: 12,
@@ -2676,7 +2731,7 @@ class _ResumeLineDialogState extends State<ResumeLineDialog> {
                   'SAVE',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: isDark ? Colors.black : Colors.white,
                   ),
                 ),
               ),
@@ -2816,11 +2871,16 @@ class _SkillDialogState extends State<SkillDialog> {
                         overflow: TextOverflow.ellipsis,
                       );
                     },
-                    compareFn: (a, b) => a['id'] == b['id'],
-                    popupProps: MoboDropdownStyle.popupProps(
-                      isDark: isDark,
-                      searchHint: "Search",
-                      itemLabel: (item) => item['name'] ?? '',
+                    popupProps: PopupProps.menu(
+                      menuProps: MenuProps(
+                        backgroundColor: isDark
+                            ? Colors.grey[900]
+                            : Colors.grey[50],
+                        elevation: 12,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
                     items: state.skillTypes,
                     itemAsString: (item) => item['name'] ?? '',
@@ -2863,24 +2923,13 @@ class _SkillDialogState extends State<SkillDialog> {
                         });
                       }
                     },
-                    dropdownButtonProps: DropdownButtonProps(
-                      icon: HugeIcon(
-                        icon: HugeIcons.strokeRoundedArrowDown01,
-                        size: 22,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white
-                            : Colors.grey[700]!,
-                      ),
-                    ),
                     dropdownDecoratorProps: DropDownDecoratorProps(
                       dropdownSearchDecoration: InputDecoration(
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 8,
                         ),
-                        hintText: translationService.getCached(
-                          'Select Skill Type',
-                        ),
+                        hintText: translationService.getCached('Select Skill Type'),
                         hintStyle: TextStyle(
                           fontWeight: FontWeight.w400,
                           color: isDark ? Colors.white54 : Colors.grey[600],
@@ -2899,7 +2948,9 @@ class _SkillDialogState extends State<SkillDialog> {
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                           borderSide: BorderSide(
-                            color: AppStyle.primaryColor,
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
                             width: 2,
                           ),
                         ),
@@ -2947,11 +2998,16 @@ class _SkillDialogState extends State<SkillDialog> {
                         overflow: TextOverflow.ellipsis,
                       );
                     },
-                    compareFn: (a, b) => a['id'] == b['id'],
-                    popupProps: MoboDropdownStyle.popupProps(
-                      isDark: isDark,
-                      searchHint: "Search",
-                      itemLabel: (item) => item['name'] ?? '',
+                    popupProps: PopupProps.menu(
+                      menuProps: MenuProps(
+                        backgroundColor: isDark
+                            ? Colors.grey[900]
+                            : Colors.grey[50],
+                        elevation: 12,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
                     items: _skills,
                     itemAsString: (item) => item['name'] ?? '',
@@ -2962,15 +3018,6 @@ class _SkillDialogState extends State<SkillDialog> {
                         _selectedSkillId = value?['id'];
                       });
                     },
-                    dropdownButtonProps: DropdownButtonProps(
-                      icon: HugeIcon(
-                        icon: HugeIcons.strokeRoundedArrowDown01,
-                        size: 22,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white
-                            : Colors.grey[700]!,
-                      ),
-                    ),
                     dropdownDecoratorProps: DropDownDecoratorProps(
                       dropdownSearchDecoration: InputDecoration(
                         contentPadding: const EdgeInsets.symmetric(
@@ -2996,7 +3043,9 @@ class _SkillDialogState extends State<SkillDialog> {
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                           borderSide: BorderSide(
-                            color: AppStyle.primaryColor,
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
                             width: 2,
                           ),
                         ),
@@ -3044,11 +3093,16 @@ class _SkillDialogState extends State<SkillDialog> {
                         overflow: TextOverflow.ellipsis,
                       );
                     },
-                    compareFn: (a, b) => a['id'] == b['id'],
-                    popupProps: MoboDropdownStyle.popupProps(
-                      isDark: isDark,
-                      searchHint: "Search",
-                      itemLabel: (item) => item['name'] ?? '',
+                    popupProps: PopupProps.menu(
+                      menuProps: MenuProps(
+                        backgroundColor: isDark
+                            ? Colors.grey[900]
+                            : Colors.grey[50],
+                        elevation: 12,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
                     items: _skillLevels,
                     itemAsString: (item) => item['name'] ?? '',
@@ -3059,24 +3113,13 @@ class _SkillDialogState extends State<SkillDialog> {
                         _selectedSkillLevelId = value?['id'];
                       });
                     },
-                    dropdownButtonProps: DropdownButtonProps(
-                      icon: HugeIcon(
-                        icon: HugeIcons.strokeRoundedArrowDown01,
-                        size: 22,
-                        color: Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white
-                            : Colors.grey[700]!,
-                      ),
-                    ),
                     dropdownDecoratorProps: DropDownDecoratorProps(
                       dropdownSearchDecoration: InputDecoration(
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 8,
                         ),
-                        hintText: translationService.getCached(
-                          'Select Skill Level',
-                        ),
+                        hintText: translationService.getCached('Select Skill Level'),
                         hintStyle: TextStyle(
                           fontWeight: FontWeight.w400,
                           color: isDark ? Colors.white54 : Colors.grey[600],
@@ -3095,7 +3138,9 @@ class _SkillDialogState extends State<SkillDialog> {
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                           borderSide: BorderSide(
-                            color: AppStyle.primaryColor,
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
                             width: 2,
                           ),
                         ),
@@ -3118,7 +3163,9 @@ class _SkillDialogState extends State<SkillDialog> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: isDark ? Colors.white : Colors.black87,
                   backgroundColor: isDark ? Colors.grey[800] : Colors.white,
-                  side: BorderSide(color: AppStyle.primaryColor),
+                  side: BorderSide(
+                    color: isDark ? Colors.white : AppStyle.primaryColor,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -3127,7 +3174,7 @@ class _SkillDialogState extends State<SkillDialog> {
                   "CLOSE",
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: AppStyle.primaryColor,
+                    color: isDark ? Colors.white : AppStyle.primaryColor,
                   ),
                 ),
               ),
@@ -3136,8 +3183,10 @@ class _SkillDialogState extends State<SkillDialog> {
             Expanded(
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppStyle.primaryColor,
-                  foregroundColor: Colors.white,
+                  backgroundColor: isDark
+                      ? Colors.white
+                      : AppStyle.primaryColor,
+                  foregroundColor: isDark ? Colors.black : Colors.white,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
                     vertical: 12,
@@ -3190,7 +3239,7 @@ class _SkillDialogState extends State<SkillDialog> {
                   'SAVE',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: isDark ? Colors.black : Colors.white,
                   ),
                 ),
               ),

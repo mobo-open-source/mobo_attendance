@@ -1,5 +1,3 @@
-import 'package:hugeicons/hugeicons.dart';
-import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_dropdown_style.dart';
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -105,15 +103,39 @@ class InfoText extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         );
                       },
-                      compareFn: (a, b) => a['id'] == b['id'],
-                      popupProps: MoboDropdownStyle.popupProps(
-                        isDark: isDark,
-                        searchHint:
-                            "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
-                        itemLabel: (item) => item['name'] ?? '',
+                      popupProps: PopupProps.menu(
+                        menuProps: MenuProps(
+                          backgroundColor: isDark
+                              ? Colors.grey[900]
+                              : Colors.grey[50],
+                          elevation: 12,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        showSearchBox: true,
+                        searchFieldProps: TextFieldProps(
+                          decoration: InputDecoration(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            errorBorder: InputBorder.none,
+                            focusedErrorBorder: InputBorder.none,
+                            hintText:
+                                "${translationService.getCached("Search")} ${translationService.getCached('$label')}",
+                            hintStyle: TextStyle(
+                              fontWeight: FontWeight.w400,
+                              color: isDark ? Colors.white54 : Colors.grey[600],
+                              fontStyle: FontStyle.italic,
+                            ),
+                            prefixIcon: Icon(Icons.search),
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
                       ),
                       items: dropdownItems!,
-                      itemAsString: (item) => item['name'] ?? '',
+                      itemAsString: (item) => item?['name'] ?? '',
                       selectedItem: dropdownItems!.firstWhere(
                         (element) => element['id'] == selectedId,
                         orElse: () => {
@@ -123,15 +145,6 @@ class InfoText extends StatelessWidget {
                         },
                       ),
                       onChanged: onDropdownChanged,
-                      dropdownButtonProps: DropdownButtonProps(
-                        icon: HugeIcon(
-                          icon: HugeIcons.strokeRoundedArrowDown01,
-                          size: 22,
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? Colors.white
-                              : Colors.grey[700]!,
-                        ),
-                      ),
                       dropdownDecoratorProps: DropDownDecoratorProps(
                         dropdownSearchDecoration: InputDecoration(
                           errorBorder: InputBorder.none,
@@ -168,7 +181,9 @@ class InfoText extends StatelessWidget {
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                             borderSide: BorderSide(
-                              color: AppStyle.primaryColor,
+                              color: isDark
+                                  ? Colors.white
+                                  : AppStyle.primaryColor,
                               width: 2,
                             ),
                           ),
@@ -217,11 +232,24 @@ class InfoText extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           );
                         },
-                        popupProps: MoboDropdownStyle.popupProps(
-                          isDark: isDark,
-                          searchHint:
-                              '${translationService.getCached("Search")} ${translationService.getCached('$label')}',
-                          itemLabel: (item) => item.toString(),
+                        popupProps: PopupProps.menu(
+                          menuProps: MenuProps(
+                            backgroundColor: isDark
+                                ? Colors.grey[900]
+                                : Colors.grey[50],
+                            elevation: 12,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          showSearchBox: true,
+                          searchFieldProps: TextFieldProps(
+                            decoration: InputDecoration(
+                              hintText:
+                                  '${translationService.getCached("Search")} ${translationService.getCached('$label')}',
+                              border: OutlineInputBorder(),
+                            ),
+                          ),
                         ),
                         items: selection!
                             .map((item) => item['name'] ?? '')
@@ -243,16 +271,6 @@ class InfoText extends StatelessWidget {
                             onSelectionChanged!(selectedItem['id']);
                           }
                         },
-                        dropdownButtonProps: DropdownButtonProps(
-                          icon: HugeIcon(
-                            icon: HugeIcons.strokeRoundedArrowDown01,
-                            size: 22,
-                            color:
-                                Theme.of(context).brightness == Brightness.dark
-                                ? Colors.white
-                                : Colors.grey[700]!,
-                          ),
-                        ),
                         dropdownDecoratorProps: DropDownDecoratorProps(
                           dropdownSearchDecoration: InputDecoration(
                             errorBorder: InputBorder.none,
@@ -289,7 +307,9 @@ class InfoText extends StatelessWidget {
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(8),
                               borderSide: BorderSide(
-                                color: AppStyle.primaryColor,
+                                color: isDark
+                                    ? Colors.white
+                                    : AppStyle.primaryColor,
                                 width: 2,
                               ),
                             ),
@@ -354,7 +374,9 @@ class InfoText extends StatelessWidget {
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(8),
                           borderSide: BorderSide(
-                            color: AppStyle.primaryColor,
+                            color: isDark
+                                ? Colors.white
+                                : AppStyle.primaryColor,
                             width: 2,
                           ),
                         ),

@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 /// - reCAPTCHA detection
 /// - Multiple endpoint fallback handling
 class ResetPasswordService {
+
   /// Sends password reset request to the server.
   ///
   /// Returns:
@@ -36,8 +37,8 @@ class ResetPasswordService {
         database,
         login,
       );
-
-      if (webFlowResult['success'] == true) {
+      if (webFlowResult['success'] == true ||
+          webFlowResult['requiresWebView'] == true) {
         return webFlowResult;
       }
 
@@ -56,13 +57,10 @@ class ResetPasswordService {
 
       for (final endpoint in possibleEndpoints) {
         try {
+
           final response = await http
               .get(
-                Uri.parse(
-                  database.isEmpty
-                      ? '$cleanUrl$endpoint'
-                      : '$cleanUrl$endpoint?db=$database',
-                ),
+                Uri.parse('$cleanUrl$endpoint?db=$database'),
                 headers: {
                   'User-Agent':
                       'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36',
@@ -96,7 +94,9 @@ class ResetPasswordService {
               responseBody = response.body;
 
               requiresRecaptcha = _detectRecaptcha(response.body);
-              if (requiresRecaptcha) {}
+              if (requiresRecaptcha) {
+
+              }
 
               final cookieHeader = response.headers['set-cookie'];
               if (cookieHeader != null) {
@@ -104,7 +104,9 @@ class ResetPasswordService {
               }
 
               break;
-            } else {}
+            } else {
+
+            }
           }
         } catch (e) {
           continue;
@@ -112,14 +114,19 @@ class ResetPasswordService {
       }
 
       if (workingEndpoint == null) {
+
         return await _tryDirectApiReset(cleanUrl, database, login);
       }
 
       if (requiresRecaptcha) {
+        final webViewUrl = '$cleanUrl$workingEndpoint?db=$database';
+
         return {
           'success': false,
+          'requiresWebView': true,
+          'webViewUrl': webViewUrl,
           'message':
-              'Unable to reset automatically due to server security (reCAPTCHA). Please try again later or contact your administrator.',
+              'This server requires additional security verification. Please complete the reset in the secure browser.',
         };
       }
 
@@ -155,6 +162,7 @@ class ResetPasswordService {
           .timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 400) {
+
         final simpleFormData = {
           'login': login,
           if (database.isNotEmpty) 'db': database,
@@ -231,7 +239,8 @@ class ResetPasswordService {
                 'message': 'User not found or invalid email address.',
               };
             }
-          } catch (e) {}
+          } catch (e) {
+          }
         }
 
         return {
@@ -245,12 +254,14 @@ class ResetPasswordService {
         final responseBody = response.body.toLowerCase();
 
         if (_containsSuccessIndicators(responseBody)) {
+
           return {
             'success': true,
             'message':
                 'Password reset email sent successfully. Please check your email for reset instructions.',
           };
         } else if (_containsErrorIndicators(responseBody)) {
+
           return {
             'success': false,
             'message': 'User not found or invalid email address.',
@@ -259,6 +270,7 @@ class ResetPasswordService {
           if (responseBody.contains('<form') &&
               responseBody.contains('reset') &&
               responseBody.contains('password')) {
+
             return {
               'success': false,
               'message':
@@ -273,6 +285,7 @@ class ResetPasswordService {
           };
         }
       } else if (response.statusCode == 400) {
+
         final errorBody = response.body.toLowerCase();
         if (errorBody.contains('user not found') ||
             errorBody.contains('no user found')) {
@@ -294,11 +307,13 @@ class ResetPasswordService {
               'Unable to send reset email. Please verify your email address and try again.',
         };
       } else if (response.statusCode == 404) {
+
         return {
           'success': false,
           'message': 'Reset password service not available on this server.',
         };
       } else {
+
         return {
           'success': false,
           'message':
@@ -306,6 +321,7 @@ class ResetPasswordService {
         };
       }
     } catch (e) {
+
       if (e.toString().contains('TimeoutException')) {
         return {
           'success': false,
@@ -320,7 +336,7 @@ class ResetPasswordService {
       } else {
         return {
           'success': false,
-          'message': 'Something went wrong. Please try again.',
+          'message': 'An error occurred: ${e.toString()}',
         };
       }
     }
@@ -396,6 +412,7 @@ class ResetPasswordService {
             name.toLowerCase() == 'db' ||
             name.toLowerCase() == 'redirect') {
           formData[name] = value;
+
         }
       }
     }
@@ -407,6 +424,7 @@ class ResetPasswordService {
     final metaMatch = metaCsrfPattern.firstMatch(html);
     if (metaMatch != null && metaMatch.group(1) != null) {
       formData['csrf_token'] = metaMatch.group(1)!;
+
     }
 
     final jsTokenPatterns = [
@@ -481,6 +499,7 @@ class ResetPasswordService {
 
     for (String indicator in recaptchaIndicators) {
       if (body.contains(indicator)) {
+
         return true;
       }
     }
@@ -495,6 +514,7 @@ class ResetPasswordService {
     String login,
   ) async {
     try {
+
       final signupUrl = '$cleanUrl/auth_signup/signup';
 
       final signupBody = {
@@ -524,6 +544,7 @@ class ResetPasswordService {
           )
           .timeout(const Duration(seconds: 30));
 
+
       if (response.statusCode == 200) {
         final responseData = jsonDecode(response.body);
 
@@ -533,8 +554,12 @@ class ResetPasswordService {
             'message':
                 'Password reset email sent successfully. Please check your email for reset instructions.',
           };
-        } else {}
-      } else {}
+        } else {
+
+        }
+      } else {
+
+      }
 
       return await _tryWebInterfaceReset(cleanUrl, database, login);
     } catch (e) {
@@ -551,51 +576,53 @@ class ResetPasswordService {
     try {
       final loginUrl = '$cleanUrl/web/login';
       final resetUrl = '$cleanUrl/web/reset_password';
-      final dbQuery = database.isNotEmpty ? '&db=$database' : '';
 
-      final initialResult = await _getResilient(
-        '$loginUrl?redirect=/web/login$dbQuery',
-        headers: {
-          'User-Agent':
-              'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36',
-          'Accept':
-              'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-        },
-        timeout: const Duration(seconds: 25),
-      );
-      final initialGet = initialResult.$1;
+      final initialGet = await http
+          .get(
+            Uri.parse('$loginUrl?redirect=/web/login'),
+            headers: {
+              'User-Agent':
+                  'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36',
+              'Accept':
+                  'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
 
-      if (initialGet.statusCode != 200) {}
+      if (initialGet.statusCode != 200) {
 
-      Map<String, String> cookies = {...initialResult.$2};
+      }
+
+      Map<String, String> cookies = {};
       final initialSetCookie = initialGet.headers['set-cookie'];
       if (initialSetCookie != null) {
         cookies.addAll(_parseCookies(initialSetCookie));
       }
 
-      final resetResult = await _getResilient(
-        '$resetUrl?redirect=/web/login$dbQuery',
-        headers: {
-          'User-Agent':
-              'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36',
-          'Accept':
-              'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-          if (cookies.isNotEmpty)
-            'Cookie': cookies.entries
-                .map((e) => '${e.key}=${e.value}')
-                .join('; '),
-          'Referer': '$loginUrl?redirect=/web/login$dbQuery',
-        },
-        timeout: const Duration(seconds: 25),
-      );
-      final resetGet = resetResult.$1;
-      cookies.addAll(resetResult.$2);
+      final resetGet = await http
+          .get(
+            Uri.parse('$resetUrl?redirect=/web/login'),
+            headers: {
+              'User-Agent':
+                  'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/114.0.0.0 Mobile Safari/537.36',
+              'Accept':
+                  'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+              if (cookies.isNotEmpty)
+                'Cookie': cookies.entries
+                    .map((e) => '${e.key}=${e.value}')
+                    .join('; '),
+              'Referer': '$loginUrl?redirect=/web/login',
+            },
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (resetGet.statusCode != 200) {
         return {
           'success': false,
+          'requiresWebView': true,
+          'webViewUrl': '$cleanUrl/web/login?db=$database',
           'message':
-              'Unable to load reset form automatically (status ${resetGet.statusCode}). Please try again later.',
+              'Unable to load reset form automatically. Please complete the reset in the secure browser.',
         };
       }
 
@@ -620,7 +647,7 @@ class ResetPasswordService {
         'Accept':
             'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
         'Origin': cleanUrl,
-        'Referer': '$resetUrl?redirect=/web/login$dbQuery',
+        'Referer': '$resetUrl?redirect=/web/login',
         if (cookies.isNotEmpty)
           'Cookie': cookies.entries
               .map((e) => '${e.key}=${e.value}')
@@ -629,11 +656,12 @@ class ResetPasswordService {
 
       final postResponse = await http
           .post(
-            Uri.parse('$resetUrl?redirect=/web/login$dbQuery'),
+            Uri.parse('$resetUrl?redirect=/web/login'),
             headers: postHeaders,
             body: Uri(queryParameters: formData).query,
           )
           .timeout(const Duration(seconds: 30));
+
 
       if (postResponse.statusCode == 302 || postResponse.statusCode == 303) {
         return {
@@ -667,101 +695,19 @@ class ResetPasswordService {
 
       return {
         'success': false,
+        'requiresWebView': true,
+        'webViewUrl': '$cleanUrl/web/login?db=$database',
         'message':
-            'Unable to reset password automatically. Server returned status: ${postResponse.statusCode}. Please try again later or contact your administrator.',
+            'Unable to reset password automatically. Please complete the reset in the secure browser.',
       };
     } catch (e) {
-      if (e.toString().contains('TimeoutException')) {
-        return {
-          'success': false,
-          'message':
-              'Request timeout. Please check your internet connection and try again.',
-        };
-      } else if (e.toString().contains('SocketException')) {
-        return {
-          'success': false,
-          'message': 'Network error. Please check your internet connection.',
-        };
-      }
       return {
         'success': false,
+        'requiresWebView': true,
+        'webViewUrl': '$cleanUrl/web/login?db=$database',
         'message':
-            'Unable to reset password automatically: ${e.toString()}. Please try again later or contact your administrator.',
+            'Unable to reset password automatically. Please complete the reset in the secure browser.',
       };
-    }
-  }
-
-  /// Performs a GET request without letting the http client auto-follow
-  /// redirects, so it can handle Odoo's "redirect to the same URL right
-  /// after setting a fresh session cookie" pattern manually.
-  ///
-  /// Dart's http client treats any redirect back to an already-visited URI
-  /// as an infinite loop and throws, even though replaying the request once
-  /// with the newly-issued cookie is exactly what a real browser does and
-  /// resolves cleanly. Follows up to 3 redirect hops before giving up.
-  ///
-  /// Returns the final response together with any cookies collected along
-  /// the way (from every hop's Set-Cookie header, not just the last one).
-  static Future<(http.Response, Map<String, String>)> _getResilient(
-    String url, {
-    required Map<String, String> headers,
-    required Duration timeout,
-  }) async {
-    final client = http.Client();
-    try {
-      var currentUrl = url;
-      final cookies = <String, String>{};
-
-      Map<String, String> headersForCurrentHop() {
-        if (cookies.isEmpty) return headers;
-        final existingCookie = headers['Cookie'];
-        final merged = <String, String>{};
-        if (existingCookie != null) {
-          for (final pair in existingCookie.split('; ')) {
-            final idx = pair.indexOf('=');
-            if (idx > 0)
-              merged[pair.substring(0, idx)] = pair.substring(idx + 1);
-          }
-        }
-        merged.addAll(cookies);
-        return {
-          ...headers,
-          'Cookie': merged.entries.map((e) => '${e.key}=${e.value}').join('; '),
-        };
-      }
-
-      Future<http.Response> sendNoRedirect(String requestUrl) async {
-        final request = http.Request('GET', Uri.parse(requestUrl))
-          ..followRedirects = false
-          ..headers.addAll(headersForCurrentHop());
-        final streamed = await client.send(request);
-        return http.Response.fromStream(streamed);
-      }
-
-      var response = await sendNoRedirect(currentUrl).timeout(timeout);
-      final firstSetCookie = response.headers['set-cookie'];
-      if (firstSetCookie != null) cookies.addAll(_parseCookies(firstSetCookie));
-
-      var hops = 0;
-      while (response.statusCode >= 300 &&
-          response.statusCode < 400 &&
-          hops < 3) {
-        hops++;
-        final location = response.headers['location'];
-        if (location == null) break;
-
-        currentUrl = location.startsWith('http')
-            ? location
-            : Uri.parse(currentUrl).resolve(location).toString();
-
-        response = await sendNoRedirect(currentUrl).timeout(timeout);
-        final setCookie = response.headers['set-cookie'];
-        if (setCookie != null) cookies.addAll(_parseCookies(setCookie));
-      }
-
-      return (response, cookies);
-    } finally {
-      client.close();
     }
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:bloc/bloc.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../MainScreens/Attendance/AttendanceCreate/bloc/create_attendance_bloc.dart';
+import '../../../MainScreens/Attendance/AttendanceForm/bloc/attendance_form_bloc.dart';
 import '../../../MainScreens/Attendance/AttendanceList/bloc/attendance_list_bloc.dart';
 import '../../../MainScreens/Calendar/bloc/calendar_bloc.dart';
 import '../../../MainScreens/Calendar/bloc/calendar_event.dart';
@@ -24,47 +25,33 @@ import 'package:intl/intl.dart';
 ///
 /// Typically used after switching company, logging in, or when global state needs resetting.
 class AppBootstrapper {
-  static final Map<Type, Bloc> _created = {};
 
-  /// Records a BLoC as it is created, so that reloading doesn't have to create
-  /// (and so load) the ones whose screens were never opened.
-  static T track<T extends Bloc>(T bloc) {
-    _created[T] = bloc;
-    return bloc;
-  }
-
-  static void _reload<T extends Bloc>(Object event) {
-    final bloc = _created[T];
-    if (bloc != null && !bloc.isClosed) bloc.add(event);
-  }
-
-  /// Dispatches initialization events to every BLoC created so far.
+  /// Dispatches initialization events for all app BLoCs.
   ///
-  /// This forces them to reload their data, including:
+  /// This forces all parts of the app to reload their data, including:
   /// - Dashboard and reports
-  /// - Attendance lists
+  /// - Attendance lists and forms
   /// - Employee lists, forms, and private/work info
   /// - Calendar data
   ///
-  /// The attendance create and edit forms load each time they are opened.
+  /// Should be called with a valid [BuildContext] where all BLoCs are available.
   static void reloadAppBlocs(BuildContext context) {
-    // Reading the dashboard creates it if it doesn't exist yet.
     context.read<AttendanceDashboardBloc>().add(LoadDashboardData());
-    _reload<ReportBloc>(InitializeReport());
-    _reload<LeaveHistoryBloc>(InitializeLeaveHistory());
-    _reload<PendingLeaveBloc>(InitializePendingLeave());
-    _reload<RequestAbsenceBloc>(InitializeRequestAbsence());
-    _reload<EmployeeListBloc>(InitializeEmployeeList());
-    _reload<AttendanceListBloc>(const LoadAttendance(page: 0));
-    _reload<CalendarBloc>(
-      LoadCalendarData(
-        month: DateFormat.MMMM().format(DateTime.now()),
-        year: DateTime.now().year,
-      ),
-    );
-    _reload<EmployeeCreateBloc>(InitializeCreateEmployee());
-    _reload<EmployeeFormBloc>(LoadEmployeeDetails());
-    _reload<PrivateInfoBloc>(LoadPrivateInfoDetails());
-    _reload<WorkInfoBloc>(LoadWorkInfoDetails());
+    context.read<ReportBloc>().add(InitializeReport());
+    context.read<LeaveHistoryBloc>().add(InitializeLeaveHistory());
+    context.read<PendingLeaveBloc>().add(InitializePendingLeave());
+    context.read<RequestAbsenceBloc>().add(InitializeRequestAbsence());
+    context.read<EmployeeListBloc>().add(InitializeEmployeeList());
+    context.read<AttendanceListBloc>().add(const LoadAttendance(page: 0));
+    context.read<CalendarBloc>().add(LoadCalendarData(
+      month: DateFormat.MMMM().format(DateTime.now()),
+      year: DateTime.now().year,
+    ));
+    context.read<EmployeeCreateBloc>().add(InitializeCreateEmployee());
+    context.read<EmployeeFormBloc>().add(LoadEmployeeDetails());
+    context.read<AttendanceFormBloc>().add(InitializeAttendanceDetails());
+    context.read<PrivateInfoBloc>().add(LoadPrivateInfoDetails());
+    context.read<WorkInfoBloc>().add(LoadWorkInfoDetails());
+    context.read<CreateAttendanceBloc>().add(InitializeCreateAttendanceDetails());
   }
 }

@@ -1,4 +1,3 @@
-import '../../../../CommonWidgets/shared/utils/odoo_datetime.dart';
 import 'package:bloc/bloc.dart';
 
 import '../services/attendance_create_service.dart';
@@ -21,6 +20,7 @@ class CreateAttendanceBloc
   /// Initializes event handlers for attendance operations.
   CreateAttendanceBloc(this._service) : super(CreateAttendanceInitial()) {
     on<InitializeCreateAttendance>(_onInitialize);
+    on<InitializeCreateAttendanceDetails>(_onInitializeDetails);
     on<SelectEmployee>(_onSelectEmployee);
     on<UpdateCheckIn>(_onUpdateCheckIn);
     on<UpdateCheckOut>(_onUpdateCheckOut);
@@ -34,10 +34,6 @@ class CreateAttendanceBloc
     return "${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} "
         "${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}";
   }
-
-  /// Converts a picked local time to Odoo's format, or null when empty.
-  String? _toOdooUtc(String value) =>
-      value.isEmpty ? null : toOdooDateTime(DateTime.parse(value));
 
   /// Calculates worked hours between [checkIn] and [checkOut] times.
   ///
@@ -59,8 +55,8 @@ class CreateAttendanceBloc
 
   /// Handles the [InitializeCreateAttendance] event.
   ///
-  /// Loads the employee choices and sets the initial check-in time. Employees
-  /// already in the state stay visible while they are refreshed.
+  /// Preserves previously loaded employees if available,
+  /// initializes the client, and sets initial check-in time.
   Future<void> _onInitialize(
     InitializeCreateAttendance event,
     Emitter<CreateAttendanceState> emit,
@@ -76,12 +72,36 @@ class CreateAttendanceBloc
     emit(CreateAttendanceLoading(employees: preservedEmployees));
     try {
       await _service.initializeClient();
+      final checkIn = _getCurrentDateTime();
+
+      emit(
+        CreateAttendanceLoaded(
+          employees: preservedEmployees,
+          checkIn: checkIn,
+          checkOut: "",
+          workedHours: "00:00",
+        ),
+      );
+    } catch (e) {
+      emit(CreateAttendanceError("Failed to load employees: ${e.toString()}"));
+    }
+  }
+
+  /// Handles the [InitializeCreateAttendanceDetails] event.
+  ///
+  /// Fetches the list of employees and emits a loaded state.
+  Future<void> _onInitializeDetails(
+    InitializeCreateAttendanceDetails event,
+    Emitter<CreateAttendanceState> emit,
+  ) async {
+    try {
+      await _service.initializeClient();
       final employees = await _service.fetchEmployees();
 
       emit(
         CreateAttendanceLoaded(
           employees: employees,
-          checkIn: _getCurrentDateTime(),
+          checkIn: "",
           checkOut: "",
           workedHours: "00:00",
         ),
@@ -203,10 +223,16 @@ class CreateAttendanceBloc
       return;
     }
 
+    String normalizeDate(String date) => date.length == 16 ? "$date:00" : date;
+
     final data = {
       'employee_id': current.selectedEmployeeId,
-      'check_in': _toOdooUtc(current.checkIn),
-      'check_out': _toOdooUtc(current.checkOut),
+      'check_in': current.checkIn.isNotEmpty
+          ? normalizeDate(current.checkIn)
+          : null,
+      'check_out': current.checkOut.isNotEmpty
+          ? normalizeDate(current.checkOut)
+          : null,
     };
 
     final result = await _service.createAttendanceDetails(data);

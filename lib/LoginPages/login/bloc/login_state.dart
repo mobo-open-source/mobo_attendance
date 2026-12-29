@@ -25,17 +25,6 @@ class LoginState extends Equatable {
   final Map<String, Map<String, String>> urlHistory;
   final bool showManualDbInput;
 
-  /// The server hides its database list but settles on a database itself
-  /// (`db_name` / a single-match `dbfilter`): no database is needed or shown.
-  final bool serverPicksDatabase;
-
-  /// The server hides its list and picks none: [selectedDatabase] is the one
-  /// last signed into on it from this device, and the field stays hidden.
-  final bool usesRememberedDatabase;
-
-  /// Whether the database is settled without asking the user.
-  bool get databaseHidden => serverPicksDatabase || usesRememberedDatabase;
-
   /// Creates LoginState with default values.
   const LoginState({
     this.protocol = 'https://',
@@ -47,8 +36,6 @@ class LoginState extends Equatable {
     this.urlSuggestions = const [],
     this.urlHistory = const {},
     this.showManualDbInput = false,
-    this.serverPicksDatabase = false,
-    this.usesRememberedDatabase = false,
   });
 
   /// Creates a new LoginState by updating only provided values.
@@ -62,8 +49,6 @@ class LoginState extends Equatable {
     List<String>? urlSuggestions,
     Map<String, Map<String, String>>? urlHistory,
     bool? showManualDbInput,
-    bool? serverPicksDatabase,
-    bool? usesRememberedDatabase,
   }) {
     return LoginState(
       protocol: protocol ?? this.protocol,
@@ -75,9 +60,6 @@ class LoginState extends Equatable {
       urlSuggestions: urlSuggestions ?? this.urlSuggestions,
       urlHistory: urlHistory ?? this.urlHistory,
       showManualDbInput: showManualDbInput ?? this.showManualDbInput,
-      serverPicksDatabase: serverPicksDatabase ?? this.serverPicksDatabase,
-      usesRememberedDatabase:
-          usesRememberedDatabase ?? this.usesRememberedDatabase,
     );
   }
 
@@ -92,8 +74,6 @@ class LoginState extends Equatable {
     errorMessage,
     urlSuggestions,
     urlHistory,
-    showManualDbInput,
-    serverPicksDatabase,
-    usesRememberedDatabase,
+    showManualDbInput
   ];
 }

@@ -33,12 +33,7 @@ class LeaveHistoryBloc extends Bloc<LeaveHistoryEvent, LeaveHistoryState> {
     Emitter<LeaveHistoryState> emit,
   ) async {
     emit(state.copyWith(isLoading: true));
-    try {
-      await _service.initializeClient();
-    } catch (e) {
-      emit(state.copyWith(isLoading: false));
-      return;
-    }
+    await _service.initializeClient();
     add(const FetchLeaves(page: 0));
   }
 

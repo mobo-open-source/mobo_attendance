@@ -1,7 +1,3 @@
-import '../../../CommonWidgets/shared/widgets/snackbar.dart';
-import '../../../CommonWidgets/core/company/session/company_session_manager.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:mobo_attendance/CommonWidgets/globals.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -10,6 +6,7 @@ import 'package:hugeicons/hugeicons.dart';
 import 'package:provider/provider.dart';
 import '../../../CommonWidgets/core/language/translate_widget.dart';
 import '../../../CommonWidgets/core/providers/language_provider.dart';
+import '../../../CommonWidgets/core/providers/motion_provider.dart';
 import '../../credetials/pages/credential_page.dart';
 import '../bloc/login_bloc.dart';
 
@@ -48,22 +45,6 @@ class _LoginViewState extends State<_LoginView> {
     _manualDbController.addListener(() {
       setState(() {});
     });
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _showSessionEndedNotice(),
-    );
-  }
-
-  /// Explains why the user was sent back here when Odoo ended the session
-  /// (device logged out in Odoo, password changed, database changed).
-  Future<void> _showSessionEndedNotice() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!(prefs.getBool(CompanySessionManager.sessionEndedNoticeKey) ??
-        false)) {
-      return;
-    }
-    await prefs.remove(CompanySessionManager.sessionEndedNoticeKey);
-    if (!mounted) return;
-    CustomSnackbar.showWarning(context, SessionEndedException.message);
   }
 
   @override
@@ -93,7 +74,11 @@ class _LoginViewState extends State<_LoginView> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(width: 6),
-            Icon(Icons.storage, size: 20, color: Colors.black54),
+            Icon(
+              HugeIcons.strokeRoundedDatabase,
+              size: 18,
+              color: Colors.black54,
+            ),
             SizedBox(width: 12),
           ],
         ),
@@ -142,21 +127,14 @@ class _LoginViewState extends State<_LoginView> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // The wordmark's font reserves room for descenders that
-                  // "mobo attendance" doesn't use, so its letters sit above
-                  // the text box's centre. Bottom padding lifts the icon by
-                  // half that amount to line it up (as Mobo Events does).
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Image.asset(
-                      'assets/attendance-icon.png',
-                      height: 30,
-                      width: 30,
-                      errorBuilder: (_, __, ___) => const Icon(
-                        Icons.delivery_dining,
-                        color: Color(0xFFC03355),
-                        size: 30,
-                      ),
+                  Image.asset(
+                    'assets/attendance-icon.png',
+                    height: 30,
+                    width: 30,
+                    errorBuilder: (_, __, ___) => const Icon(
+                      Icons.delivery_dining,
+                      color: Color(0xFFC03355),
+                      size: 30,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -183,21 +161,18 @@ class _LoginViewState extends State<_LoginView> {
                       SizedBox(height: 30),
                       tr(
                         'Sign In',
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.manrope(
+                        style: GoogleFonts.montserrat(
                           fontWeight: FontWeight.w600,
                           color: Colors.white,
-                          fontSize: 22,
+                          fontSize: 32,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       tr(
                         'use proper information to continue',
-                        textAlign: TextAlign.center,
                         style: GoogleFonts.manrope(
                           color: Colors.white70,
                           fontSize: 14,
-                          fontWeight: FontWeight.w400,
                         ),
                       ),
                       const SizedBox(height: 40),
@@ -207,11 +182,7 @@ class _LoginViewState extends State<_LoginView> {
 
                       BlocBuilder<LoginBloc, LoginState>(
                         builder: (context, state) {
-                          // Hidden when the server settles the database itself
-                          // or this device remembers it (list_db = False).
-                          if (state.databaseHidden) {
-                            return const SizedBox.shrink();
-                          } else if (state.showManualDbInput) {
+                          if (state.showManualDbInput) {
                             return _buildManualDbInput();
                           } else if (!state.showManualDbInput &&
                               state.databases.isNotEmpty) {
@@ -226,21 +197,16 @@ class _LoginViewState extends State<_LoginView> {
 
                       BlocSelector<LoginBloc, LoginState, bool>(
                         selector: (state) =>
-                            !state.databaseHidden &&
-                            ((state.databases.isEmpty &&
-                                    !state.showManualDbInput) ||
-                                (state.showManualDbInput &&
-                                    _manualDbController.text.trim().isEmpty) ||
-                                (!state.showManualDbInput &&
-                                    state.selectedDatabase == null)),
+                        (state.databases.isEmpty && !state.showManualDbInput) ||
+                            (state.showManualDbInput &&
+                                _manualDbController.text.trim().isEmpty) ||
+                            (!state.showManualDbInput && state.selectedDatabase == null),
                         builder: (context, isDisabled) {
                           return SizedBox(
                             width: double.infinity,
                             height: 50,
                             child: ElevatedButton(
-                              onPressed: isDisabled
-                                  ? null
-                                  : () => _onNextPressed(context),
+                              onPressed: isDisabled ? null : () => _onNextPressed(context),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.black,
                                 shape: RoundedRectangleBorder(
@@ -277,11 +243,10 @@ class _LoginViewState extends State<_LoginView> {
   /// - Server URL
   /// - Selected or manually entered database
   void _onNextPressed(BuildContext context) {
+    final motionProvider = Provider.of<MotionProvider>(context, listen: false);
+
     final state = context.read<LoginBloc>().state;
     String finalDb = state.selectedDatabase ?? '';
-    // A server that picks its own database is given none: it is read back
-    // from the signed-in session instead.
-    if (state.serverPicksDatabase) finalDb = '';
 
     if (state.showManualDbInput) {
       finalDb = _manualDbController.text.trim();
@@ -292,8 +257,7 @@ class _LoginViewState extends State<_LoginView> {
     if (state.urlHistory.containsKey(cleanUrl)) {
       final entry = state.urlHistory[cleanUrl]!;
 
-      if (!state.databaseHidden &&
-          (state.selectedDatabase == null || state.selectedDatabase!.isEmpty)) {
+      if (state.selectedDatabase == null || state.selectedDatabase!.isEmpty) {
         finalDb = entry['db'] ?? "";
       }
     }
@@ -313,9 +277,14 @@ class _LoginViewState extends State<_LoginView> {
               url: cleanUrl,
               database: finalDb,
             ),
-        transitionDuration: const Duration(milliseconds: 300),
-        reverseTransitionDuration: const Duration(milliseconds: 300),
+        transitionDuration: motionProvider.reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
+        reverseTransitionDuration: motionProvider.reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          if (motionProvider.reduceMotion) return child;
           return FadeTransition(opacity: animation, child: child);
         },
       ),
@@ -342,23 +311,17 @@ class _UrlInputField extends StatelessWidget {
           p.urlSuggestions != c.urlSuggestions ||
           p.urlHistory != c.urlHistory,
       builder: (context, state) {
-        String stripProtocol(String value) =>
-            value.replaceFirst(RegExp(r'^https?://', caseSensitive: false), '');
-        String normalize(String value) => stripProtocol(
-          value,
-        ).trim().toLowerCase().replaceFirst(RegExp(r'/+$'), '');
-
         return RawAutocomplete<String>(
-          displayStringForOption: stripProtocol,
           optionsBuilder: (value) {
-            final input = normalize(value.text);
-            if (input.isEmpty) return state.urlSuggestions;
-            if (state.urlSuggestions.any((u) => normalize(u) == input)) {
+            final input = value.text.trim().toLowerCase();
+            if (input.isEmpty) return const Iterable<String>.empty();
+            final matches = state.urlSuggestions.where(
+              (u) => u.toLowerCase().contains(input),
+            );
+            if (matches.length == 1 && matches.first.toLowerCase() == input) {
               return const Iterable<String>.empty();
             }
-            return state.urlSuggestions.where(
-              (u) => normalize(u).contains(input),
-            );
+            return matches;
           },
 
           onSelected: (selection) {
@@ -367,7 +330,6 @@ class _UrlInputField extends StatelessWidget {
             if (entry != null && entry['db']?.isNotEmpty == true) {
               context.read<LoginBloc>().add(DatabaseSelected(entry['db']!));
             }
-            FocusScope.of(context).unfocus();
           },
           fieldViewBuilder: (context, ctrl, focusNode, onSubmitted) {
             return TextFormField(
@@ -381,28 +343,7 @@ class _UrlInputField extends StatelessWidget {
                 }
                 return null;
               },
-              onChanged: (v) {
-                context.read<LoginBloc>().add(UrlChanged(v));
-
-                final protocolMatch = RegExp(
-                  r'^https?://',
-                  caseSensitive: false,
-                ).firstMatch(v);
-                if (protocolMatch != null) {
-                  final stripped = v.substring(protocolMatch.end);
-                  ctrl.value = TextEditingValue(
-                    text: stripped,
-                    selection: TextSelection.collapsed(offset: stripped.length),
-                  );
-                  v = stripped;
-                }
-
-                final input = normalize(v);
-                if (input.isNotEmpty &&
-                    state.urlSuggestions.any((u) => normalize(u) == input)) {
-                  focusNode.unfocus();
-                }
-              },
+              onChanged: (v) => context.read<LoginBloc>().add(UrlChanged(v)),
               style: GoogleFonts.manrope(
                 color: Colors.black,
                 fontSize: 14,
@@ -422,7 +363,11 @@ class _UrlInputField extends StatelessWidget {
                   children: [
                     const SizedBox(width: 10),
 
-                    const Icon(Icons.dns, size: 20, color: Colors.black54),
+                    const Icon(
+                      HugeIcons.strokeRoundedServerStack01,
+                      size: 20,
+                      color: Colors.black54,
+                    ),
 
                     const SizedBox(width: 10),
 
@@ -488,9 +433,7 @@ class _UrlInputField extends StatelessWidget {
                           child: CircularProgressIndicator(
                             strokeWidth: 2.2,
                             valueColor: AlwaysStoppedAnimation<Color>(
-                              Theme.of(context).brightness == Brightness.dark
-                                  ? Colors.white
-                                  : AppStyle.primaryColor,
+                              Colors.black54,
                             ),
                           ),
                         ),
@@ -617,7 +560,11 @@ class _DatabaseDropdown extends StatelessWidget {
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.storage, size: 20, color: Colors.black54),
+                      Icon(
+                        HugeIcons.strokeRoundedDatabase,
+                        size: 20,
+                        color: Colors.black54,
+                      ),
                       SizedBox(width: 0),
                     ],
                   ),

@@ -49,7 +49,8 @@ class EmployeeFormState {
 
   final List<Map<String, dynamic>> jobList;
   final List<Map<String, dynamic>> departmentList;
-  final List<Map<String, dynamic>> managerCoachList;
+  final List<Map<String, dynamic>>
+  managerCoachList;
   final List<Map<String, dynamic>> userList;
   final List<Map<String, dynamic>> resumeTypeList;
   final List<Map<String, dynamic>> skillTypeList;

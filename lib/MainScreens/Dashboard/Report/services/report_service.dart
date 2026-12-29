@@ -1,4 +1,3 @@
-import '../../../../CommonWidgets/shared/utils/odoo_datetime.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../CommonWidgets/core/company/session/company_session_manager.dart';
@@ -27,25 +26,54 @@ class ReportService {
   /// Returns empty list on error or no subordinates.
   Future<List<int>> getEmployeeIdsByParentUser() async {
     try {
+
       final prefs = await SharedPreferences.getInstance();
       int userId = prefs.getInt('userId') ?? 0;
 
       // Find employees with any parent_id set
-      // One query: Odoo follows the manager's user for us.
       final res = await CompanySessionManager.callKwWithCompany({
         'model': 'hr.employee',
         'method': 'search_read',
         'args': [
           [
-            ['parent_id.user_id', '=', userId],
+            ['parent_id', '!=', false],
           ],
         ],
         'kwargs': {
-          'fields': ['id'],
+          'fields': ['id', 'parent_id'],
         },
       });
 
-      return [for (final emp in res ?? []) emp['id'] as int];
+      if (res == null || res.isEmpty) return [];
+
+      List<int> matchingIds = [];
+
+      for (var emp in res) {
+        final parent = emp['parent_id'];
+        if (parent != null && parent is List && parent.isNotEmpty) {
+          final parentId = parent[0];
+
+          // Check if this parent belongs to current user
+          final parentData = await CompanySessionManager.callKwWithCompany({
+            'model': 'hr.employee',
+            'method': 'read',
+            'args': [parentId],
+            'kwargs': {
+              'fields': ['user_id'],
+            },
+          });
+
+          if (parentData != null &&
+              parentData.isNotEmpty &&
+              parentData[0]['user_id'] != null &&
+              parentData[0]['user_id'] is List &&
+              parentData[0]['user_id'][0] == userId) {
+            matchingIds.add(emp['id'] as int);
+          }
+        }
+      }
+
+      return matchingIds;
     } catch (e) {
       return [];
     }
@@ -56,6 +84,7 @@ class ReportService {
   /// Returns null if no matching employee record is found or on error.
   Future<int?> getEmployeeIdByUserId() async {
     try {
+
       final prefs = await SharedPreferences.getInstance();
       int userId = prefs.getInt('userId') ?? 0;
 
@@ -113,9 +142,7 @@ class ReportService {
 
     if (filters.contains("errors")) {
       final yesterday = DateTime.now().subtract(const Duration(days: 1));
-      final formatted = toOdooDateTime(
-        DateTime(yesterday.year, yesterday.month, yesterday.day),
-      );
+      final formatted = "${yesterday.toIso8601String().split('T')[0]} 00:00:00";
 
       domain.addAll([
         '&',
@@ -128,9 +155,7 @@ class ReportService {
 
     if (filters.contains("last_7_days")) {
       final last7 = DateTime.now().subtract(const Duration(days: 7));
-      final formatted = toOdooDateTime(
-        DateTime(last7.year, last7.month, last7.day),
-      );
+      final formatted = "${last7.toIso8601String().split('T')[0]} 00:00:00";
       domain.add(['check_in', '>=', formatted]);
     }
 
@@ -147,74 +172,6 @@ class ReportService {
     return domain;
   }
 
-  /// Odoo 20 removed the legacy `read_group(fields, groupby, orderby=...)`
-  /// contract; `formatted_read_group` replaces it.
-  Future<bool> _useFormattedReadGroup() async {
-    final prefs = await SharedPreferences.getInstance();
-    final key = '${prefs.getString('url')}|${prefs.getString('database')}';
-    final cached = _formattedSupport[key];
-    if (cached != null) return cached;
-    // Probe instead of trusting the stored version string: older servers
-    // don't have `formatted_read_group` at all.
-    bool supported;
-    try {
-      await CompanySessionManager.callKwWithCompany({
-        'model': 'hr.attendance',
-        'method': 'formatted_read_group',
-        'args': [
-          [],
-          ['employee_id'],
-          ['__count'],
-        ],
-        'kwargs': {'limit': 1},
-      });
-      supported = true;
-      _formattedSupport[key] = true;
-    } catch (_) {
-      // Not cached: a transient network error shouldn't pin the legacy path.
-      supported = false;
-    }
-    return supported;
-  }
-
-  static final Map<String, bool> _formattedSupport = {};
-
-  /// Converts a `formatted_read_group` row into the legacy `read_group` shape
-  /// the report chart expects (`employee_id: [id, name]`, `worked_hours_sum`,
-  /// `check_in:day: '2026-10-09'`, `__count`).
-  Map<String, dynamic> _legacyGroupRow(Map row) {
-    final out = <String, dynamic>{};
-    row.forEach((k, v) {
-      final key = k.toString();
-      if (key == '__extra_domain') return;
-      if (key == '__count') {
-        out[key] = v;
-      } else if ((key.startsWith('check_in:') ||
-              key.startsWith('check_out:')) &&
-          v is List) {
-        // Date group: [rawValue, label]
-        final unit = key.split(':')[1];
-        if (const {'day', 'month', 'year'}.contains(unit) && v.isNotEmpty) {
-          final raw = v[0].toString();
-          final date = raw.split(' ').first;
-          out[key] = unit == 'day'
-              ? date
-              : unit == 'month'
-              ? date.substring(0, 7)
-              : date.substring(0, 4);
-        } else {
-          out[key] = v.length > 1 ? v[1] : v.first;
-        }
-      } else if (key.contains(':')) {
-        // Aggregate e.g. worked_hours:sum -> worked_hours_sum
-        out[key.replaceFirst(':', '_')] = v;
-      } else {
-        out[key] = v;
-      }
-    });
-    return out;
-  }
-
   /// Counts total attendance records matching current filters and search text.
   ///
   /// Uses `read_group` on `employee_id` to get unique count (fast).
@@ -228,20 +185,6 @@ class ReportService {
       filters,
       searchText: searchText,
     );
-
-    if (await _useFormattedReadGroup()) {
-      final result = await CompanySessionManager.callKwWithCompany({
-        'model': 'hr.attendance',
-        'method': 'formatted_read_group',
-        'args': [
-          domain,
-          ['employee_id'],
-          ['__count'],
-        ],
-        'kwargs': {},
-      });
-      return (result as List).length;
-    }
 
     final result = await CompanySessionManager.callKwWithCompany({
       'model': 'hr.attendance',
@@ -328,9 +271,8 @@ class ReportService {
 
     if (filters.contains("errors")) {
       final yesterday = DateTime.now().subtract(const Duration(days: 1));
-      final yesterdayFormatted = toOdooDateTime(
-        DateTime(yesterday.year, yesterday.month, yesterday.day),
-      );
+      final yesterdayFormatted =
+          "${yesterday.toIso8601String().split('T')[0]} 00:00:00";
       domain.addAll([
         '&',
         ['worked_hours', '>=', 16],
@@ -341,9 +283,7 @@ class ReportService {
     }
     if (filters.contains("last_7_days")) {
       final last7 = DateTime.now().subtract(const Duration(days: 7));
-      final formatted = toOdooDateTime(
-        DateTime(last7.year, last7.month, last7.day),
-      );
+      final formatted = "${last7.toIso8601String().split('T')[0]} 00:00:00";
       domain.add(['check_in', '>=', formatted]);
     }
 
@@ -360,32 +300,12 @@ class ReportService {
       'check_in:min',
       'check_out:max',
     ];
-    if (await _useFormattedReadGroup()) {
-      final result = await CompanySessionManager.callKwWithCompany({
-        'model': 'hr.attendance',
-        'method': 'formatted_read_group',
-        'args': [
-          domain,
-          groupByList,
-          [...fields, '__count'],
-        ],
-        'kwargs': {
-          'order': dateGroupBy != null ? groupByList.first : 'employee_id',
-          'limit': itemsPerPage,
-          'offset': offset,
-        },
-      });
-      return (result as List? ?? [])
-          .map((r) => _legacyGroupRow(Map<String, dynamic>.from(r as Map)))
-          .toList();
-    }
-
     final result = await CompanySessionManager.callKwWithCompany({
       'model': 'hr.attendance',
       'method': 'read_group',
       'args': [domain, fields, groupByList],
       'kwargs': {
-        'orderby': dateGroupBy ?? 'employee_id',
+        'orderby': dateGroupBy != null ? dateGroupBy : 'employee_id',
         'limit': itemsPerPage,
         'offset': offset,
       },

@@ -18,11 +18,10 @@ part 'pending_leave_state.dart';
 /// - Loading indicators (full load, pagination, per-leave action)
 class PendingLeaveBloc extends Bloc<PendingLeaveEvent, PendingLeaveState> {
   late PendingLeaveService _service;
-  int _fetchSeq = 0;
 
   PendingLeaveBloc({PendingLeaveService? service})
-    : _service = service ?? PendingLeaveService(),
-      super(const PendingLeaveState()) {
+      : _service = service ?? PendingLeaveService(),
+        super(const PendingLeaveState()) {
     on<InitializePendingLeave>(_onInitialize);
     on<FetchPendingLeaves>(_onFetchLeaves);
     on<UpdatePendingSearchQuery>(_onUpdateSearchQuery);
@@ -63,10 +62,9 @@ class PendingLeaveBloc extends Bloc<PendingLeaveEvent, PendingLeaveState> {
           selectedGroupBy: state.tempSelectedGroupBy,
           selectedStartDateUnit: state.tempSelectedStartDateUnit,
           currentPage: 0,
-          isLoading: true,
         ),
       );
-      add(const FetchPendingLeaves(page: 0));
+      add(const FetchPendingLeaves(page: 0, isPagination: true));
     });
 
     // Reset all filters, grouping and temp states
@@ -80,10 +78,9 @@ class PendingLeaveBloc extends Bloc<PendingLeaveEvent, PendingLeaveState> {
           tempSelectedGroupBy: '',
           tempSelectedStartDateUnit: 'day',
           currentPage: 0,
-          isLoading: true,
         ),
       );
-      add(const FetchPendingLeaves(page: 0));
+      add(const FetchPendingLeaves(page: 0, isPagination: true));
     });
   }
 
@@ -93,12 +90,7 @@ class PendingLeaveBloc extends Bloc<PendingLeaveEvent, PendingLeaveState> {
     Emitter<PendingLeaveState> emit,
   ) async {
     emit(state.copyWith(isLoading: true));
-    try {
-      await _service.initializeClient();
-    } catch (e) {
-      emit(state.copyWith(isLoading: false));
-      return;
-    }
+    await _service.initializeClient();
     add(const FetchPendingLeaves(page: 0));
   }
 
@@ -107,60 +99,51 @@ class PendingLeaveBloc extends Bloc<PendingLeaveEvent, PendingLeaveState> {
     FetchPendingLeaves event,
     Emitter<PendingLeaveState> emit,
   ) async {
-    // Only the latest fetch may update state; older in-flight fetches are
-    // discarded so a stale response can't overwrite (or leave stuck) the UI.
-    final requestId = ++_fetchSeq;
     emit(state.copyWith(isPageLoading: event.isPagination));
 
-    try {
-      final firstApproval = state.selectedFilters.contains("first_Approval");
-      final secondApproval = state.selectedFilters.contains("second_Approval");
-      final query = state.searchQuery.isEmpty ? null : state.searchQuery;
-      final groupBy = state.selectedGroupBy;
-      final unit = state.selectedStartDateUnit;
+    final firstApproval = state.selectedFilters.contains("first_Approval");
+    final secondApproval = state.selectedFilters.contains("second_Approval");
 
-      final leaves = await _service.loadPendingLeaves(
-        event.page,
-        state.itemsPerPage,
-        searchQuery: query,
-        firstApproval: firstApproval,
-        secondApproval: secondApproval,
+    final leaves = await _service.loadPendingLeaves(
+      event.page,
+      state.itemsPerPage,
+      searchQuery: state.searchQuery.isEmpty ? null : state.searchQuery,
+      firstApproval: firstApproval,
+      secondApproval: secondApproval,
+    );
+
+    final totalCount = await _service.pendingLeaveCount(
+      searchQuery: state.searchQuery.isEmpty ? null : state.searchQuery,
+      firstApproval: firstApproval,
+      secondApproval: secondApproval,
+    );
+
+    List<Map<String, dynamic>> grouped = [];
+    Map<String, bool> newExpanded = {};
+
+    if (state.selectedGroupBy.isNotEmpty) {
+      grouped = _groupLeaves(
+        leaves,
+        state.selectedGroupBy,
+        state.selectedStartDateUnit,
       );
 
-      final totalCount = await _service.pendingLeaveCount(
-        searchQuery: query,
-        firstApproval: firstApproval,
-        secondApproval: secondApproval,
-      );
-
-      if (requestId != _fetchSeq) return;
-
-      List<Map<String, dynamic>> grouped = [];
-      Map<String, bool> newExpanded = {};
-
-      if (groupBy.isNotEmpty) {
-        grouped = _groupLeaves(leaves, groupBy, unit);
-        for (var g in grouped) {
-          newExpanded[g["group"] as String] = true;
-        }
-      }
-
-      emit(
-        state.copyWith(
-          leaves: leaves,
-          groupedLeaves: grouped,
-          totalCount: totalCount,
-          currentPage: event.page,
-          isLoading: false,
-          isPageLoading: false,
-          groupExpanded: newExpanded,
-        ),
-      );
-    } catch (_) {
-      if (requestId == _fetchSeq) {
-        emit(state.copyWith(isLoading: false, isPageLoading: false));
+      for (var g in grouped) {
+        newExpanded[g["group"] as String] = true;
       }
     }
+
+    emit(
+      state.copyWith(
+        leaves: leaves,
+        groupedLeaves: grouped,
+        totalCount: totalCount,
+        currentPage: event.page,
+        isLoading: false,
+        isPageLoading: false,
+        groupExpanded: newExpanded,
+      ),
+    );
   }
 
   /// Updates search query and triggers refresh from page 0
@@ -279,7 +262,7 @@ class PendingLeaveBloc extends Bloc<PendingLeaveEvent, PendingLeaveState> {
         errorMessage: errorMessage,
       ),
     );
-    emit(ShowRatingDialog.from(state));
+    emit(ShowRatingDialog());
 
     if (errorMessage == null) {
       add(const FetchPendingLeaves(page: 0));
@@ -306,7 +289,7 @@ class PendingLeaveBloc extends Bloc<PendingLeaveEvent, PendingLeaveState> {
         errorMessage: errorMessage,
       ),
     );
-    emit(ShowRatingDialog.from(state));
+    emit(ShowRatingDialog());
 
     if (errorMessage == null) {
       add(const FetchPendingLeaves(page: 0));
@@ -333,7 +316,7 @@ class PendingLeaveBloc extends Bloc<PendingLeaveEvent, PendingLeaveState> {
         errorMessage: errorMessage,
       ),
     );
-    emit(ShowRatingDialog.from(state));
+    emit(ShowRatingDialog());
 
     if (errorMessage == null) {
       add(const FetchPendingLeaves(page: 0));

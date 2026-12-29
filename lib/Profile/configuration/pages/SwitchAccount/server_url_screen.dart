@@ -1,6 +1,3 @@
-import '../../../../CommonWidgets/core/network/user_agent_http_client.dart';
-import 'package:mobo_attendance/CommonWidgets/globals.dart';
-import 'package:mobo_attendance/CommonWidgets/core/network/odoo_server_database.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -43,7 +40,6 @@ class ServerUrlScreen extends StatefulWidget {
 
 class _ServerUrlScreenState extends State<ServerUrlScreen> {
   final TextEditingController _urlController = TextEditingController();
-  final FocusNode _urlFocusNode = FocusNode();
   String _url = '';
   List<String> _urlSuggestions = [];
   Map<String, Map<String, String>> _urlHistory = {};
@@ -52,12 +48,6 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
   bool _isLoading = false;
   String? _errorMessage;
   bool _showManualDbInput = false;
-
-  /// The server hides its database list but picks its own database, or this
-  /// device remembers the one last signed into on it: the field is hidden.
-  bool _serverPicksDatabase = false;
-  bool _usesRememberedDatabase = false;
-  bool get _databaseHidden => _serverPicksDatabase || _usesRememberedDatabase;
   bool _hideHistorySuggestions = false;
   final TextEditingController _manualDbController = TextEditingController();
   Timer? _debounce;
@@ -80,7 +70,6 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
   @override
   void dispose() {
     _manualDbController.dispose();
-    _urlFocusNode.dispose();
     _debounce?.cancel();
     super.dispose();
   }
@@ -111,7 +100,7 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
     // Fetch DB list
     await _fetchDatabaseList(url);
 
-    if (widget.database.isNotEmpty && !_databaseHidden) {
+    if (widget.database.isNotEmpty) {
       if (_databases.contains(widget.database)) {
         _selectedDatabase = widget.database;
         _showManualDbInput = false;
@@ -235,8 +224,6 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
         _errorMessage = null;
         _workingProtocol = null;
         _showManualDbInput = false;
-        _serverPicksDatabase = false;
-        _usesRememberedDatabase = false;
       });
 
       String rawUrl = url;
@@ -271,9 +258,8 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
           );
           if (dbList.isNotEmpty) {
             setState(() {
-              _databases = dbList.toSet().toList();
+              _databases = dbList;
               _workingProtocol = protocol;
-              selectedProtocol = protocol;
               _errorMessage = null;
               if (dbList.length == 1) {
                 _selectedDatabase = dbList.first;
@@ -282,15 +268,25 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
             success = true;
             break;
           } else {
-            // Empty list but connection worked: the server hides its list.
-            await _settleHiddenDatabase(host, protocol);
+            // Empty list but connection worked → manual input
+            setState(() {
+              _workingProtocol = protocol;
+              _databases = [];
+              _showManualDbInput = true;
+              _errorMessage = null;
+            });
             success = true;
             break;
           }
         } catch (error) {
           // Handle known Odoo error responses
           if (error is Map && error.containsKey('data')) {
-            await _settleHiddenDatabase(host, protocol);
+            setState(() {
+              _workingProtocol = protocol;
+              _databases = [];
+              _showManualDbInput = true;
+              _errorMessage = null;
+            });
             success = true;
             break;
           }
@@ -320,33 +316,6 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
         _isLoading = false;
       });
     }
-  }
-
-  /// The server refused (or emptied) its database list (`list_db = False`).
-  ///
-  /// Settles the database without asking: the server's own (`db_name` /
-  /// single-match `dbfilter`), else the one last signed into on it from this
-  /// device, else manual entry as before.
-  Future<void> _settleHiddenDatabase(String host, String protocol) async {
-    final fullUrl = '$protocol$host';
-    final picks = await OdooServerDatabase.serverPicksDatabase(
-      fullUrl,
-      client: UserAgentHttpClient(),
-    );
-    final remembered = picks
-        ? null
-        : await OdooServerDatabase.rememberedDatabase(fullUrl);
-    if (!mounted) return;
-    setState(() {
-      _workingProtocol = protocol;
-      selectedProtocol = protocol;
-      _databases = [];
-      _errorMessage = null;
-      _serverPicksDatabase = picks;
-      _usesRememberedDatabase = remembered != null;
-      _selectedDatabase = picks ? '' : remembered;
-      _showManualDbInput = !picks && remembered == null;
-    });
   }
 
   /// Maps raw errors to user-friendly messages
@@ -519,7 +488,6 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
                         const SizedBox(height: 30),
                         _UrlInputField(
                           controller: _urlController,
-                          fieldFocusNode: _urlFocusNode,
                           protocol: selectedProtocol,
                           url: _url,
                           isLoading: _isLoading,
@@ -537,11 +505,8 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
                           },
                         ),
                         const SizedBox(height: 16),
-                        if (_showManualDbInput && !_databaseHidden)
-                          _buildManualDbInput(),
-                        if (!_showManualDbInput &&
-                            !_databaseHidden &&
-                            _databases.isNotEmpty)
+                        if (_showManualDbInput) _buildManualDbInput(),
+                        if (!_showManualDbInput && _databases.isNotEmpty)
                           _DatabaseDropdown(
                             databases: _databases,
                             selectedDatabase: _selectedDatabase,
@@ -564,13 +529,11 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
                           height: 48,
                           child: ElevatedButton(
                             onPressed:
-                                (!_databaseHidden &&
-                                    ((_databases.isEmpty &&
-                                            !_showManualDbInput) ||
-                                        (_showManualDbInput &&
-                                            _manualDbController.text.isEmpty) ||
-                                        (!_showManualDbInput &&
-                                            _selectedDatabase == null)))
+                                ((_databases.isEmpty && !_showManualDbInput) ||
+                                    (_showManualDbInput &&
+                                        _manualDbController.text.isEmpty) ||
+                                    (!_showManualDbInput &&
+                                        _selectedDatabase == null))
                                 ? null
                                 : () async {
                                     setState(() {
@@ -583,11 +546,8 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
                                     );
                                     String finalDb = _showManualDbInput
                                         ? _manualDbController.text.trim()
-                                        : (_selectedDatabase ?? '');
-                                    // A server that picks its own database is
-                                    // given none: it is read back at sign-in.
-                                    if (finalDb.isEmpty &&
-                                        !_serverPicksDatabase) {
+                                        : _selectedDatabase!;
+                                    if (finalDb.isEmpty) {
                                       setState(
                                         () => _errorMessage =
                                             "Database name is required",
@@ -598,7 +558,6 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
                                       final entry = _urlHistory[url]!;
 
                                       if (!_showManualDbInput &&
-                                          !_databaseHidden &&
                                           (_selectedDatabase == null ||
                                               _selectedDatabase!.isEmpty)) {
                                         finalDb = entry['db'] ?? "";
@@ -688,7 +647,11 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SizedBox(width: 6),
-            Icon(Icons.storage, size: 20, color: Colors.black54),
+            Icon(
+              HugeIcons.strokeRoundedDatabase,
+              size: 18,
+              color: Colors.black54,
+            ),
             const SizedBox(width: 12),
           ],
         ),
@@ -715,7 +678,6 @@ class _ServerUrlScreenState extends State<ServerUrlScreen> {
 /// - Debounced change handling
 class _UrlInputField extends StatelessWidget {
   final TextEditingController controller;
-  final FocusNode fieldFocusNode;
   final String protocol;
   final String url;
   final bool isLoading;
@@ -728,7 +690,6 @@ class _UrlInputField extends StatelessWidget {
 
   const _UrlInputField({
     required this.controller,
-    required this.fieldFocusNode,
     required this.protocol,
     required this.url,
     required this.isLoading,
@@ -743,31 +704,14 @@ class _UrlInputField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final validProtocols = ['http://', 'https://'];
-    String stripProtocol(String value) =>
-        value.replaceFirst(RegExp(r'^https?://', caseSensitive: false), '');
-
     return RawAutocomplete<String>(
-      // Without this, RawAutocomplete creates its own internal controller
-      // instead of listening to the one actually bound to the visible
-      // field below, so it never sees what the user types and options
-      // never populate. RawAutocomplete requires focusNode and
-      // textEditingController to be supplied together.
-      textEditingController: controller,
-      focusNode: fieldFocusNode,
-      displayStringForOption: stripProtocol,
       optionsBuilder: (value) {
         if (hideHistorySuggestions) return const Iterable<String>.empty();
 
         final input = value.text.trim().toLowerCase();
-        if (input.isEmpty) return urlSuggestions;
-        if (urlSuggestions.any(
-          (u) => stripProtocol(u).toLowerCase() == input,
-        )) {
-          return const Iterable<String>.empty();
-        }
-        return urlSuggestions.where(
-          (u) => stripProtocol(u).toLowerCase().contains(input),
-        );
+        if (input.isEmpty) return const Iterable<String>.empty();
+
+        return urlSuggestions.where((u) => u.toLowerCase().contains(input));
       },
 
       onSelected: (selection) {
@@ -776,7 +720,6 @@ class _UrlInputField extends StatelessWidget {
         if (entry != null && entry['db']?.isNotEmpty == true) {
           onDatabaseSelected(entry['db']!);
         }
-        FocusScope.of(context).unfocus();
       },
 
       fieldViewBuilder: (context, ctrl, focusNode, onSubmitted) {
@@ -789,16 +732,7 @@ class _UrlInputField extends StatelessWidget {
             }
             return null;
           },
-          onChanged: (v) {
-            onUrlChanged(v);
-            final trimmed = v.trim().toLowerCase();
-            if (trimmed.isNotEmpty &&
-                urlSuggestions.any(
-                  (u) => stripProtocol(u).toLowerCase() == trimmed,
-                )) {
-              focusNode.unfocus();
-            }
-          },
+          onChanged: onUrlChanged,
           style: GoogleFonts.manrope(
             color: Colors.black,
             fontSize: 14,
@@ -815,7 +749,11 @@ class _UrlInputField extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(width: 8),
-                const Icon(Icons.dns, size: 20, color: Colors.black54),
+                const Icon(
+                  HugeIcons.strokeRoundedServerStack01,
+                  size: 20,
+                  color: Colors.black54,
+                ),
                 SizedBox(width: 10),
                 DropdownButtonHideUnderline(
                   child: DropdownButton2<String>(
@@ -879,9 +817,7 @@ class _UrlInputField extends StatelessWidget {
                       child: CircularProgressIndicator(
                         strokeWidth: 2.2,
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          Theme.of(context).brightness == Brightness.dark
-                              ? Colors.white
-                              : AppStyle.primaryColor,
+                          Colors.black54,
                         ),
                       ),
                     ),
@@ -964,12 +900,9 @@ class _DatabaseDropdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (databases.isEmpty) return const SizedBox.shrink();
-    final uniqueDatabases = databases.toSet().toList();
 
     return DropdownButtonFormField2<String>(
-      value: uniqueDatabases.contains(selectedDatabase)
-          ? selectedDatabase
-          : null,
+      value: selectedDatabase,
       isExpanded: true,
       hint: Align(
         alignment: Alignment.centerLeft,
@@ -982,7 +915,7 @@ class _DatabaseDropdown extends StatelessWidget {
           ),
         ),
       ),
-      items: uniqueDatabases
+      items: databases
           .map(
             (db) => DropdownMenuItem(
               value: db,
@@ -1001,7 +934,11 @@ class _DatabaseDropdown extends StatelessWidget {
       decoration: InputDecoration(
         prefixIcon: const Padding(
           padding: EdgeInsets.only(left: 8, right: 0),
-          child: Icon(Icons.storage, size: 20, color: Colors.black54),
+          child: Icon(
+            HugeIcons.strokeRoundedDatabase,
+            size: 18,
+            color: Colors.black54,
+          ),
         ),
         prefixIconConstraints: const BoxConstraints(
           minWidth: 14,
