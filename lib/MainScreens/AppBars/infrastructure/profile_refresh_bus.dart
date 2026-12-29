@@ -23,7 +23,6 @@ class ProfileRefreshBus {
   /// Stream that emits an event whenever the profile should be refreshed.
   static Stream<void> get onProfileRefresh => _profileController.stream;
 
-
   /// Notify all subscribers that the profile should be refreshed.
   ///
   /// Adds a `null` event to the stream, which triggers all listeners.

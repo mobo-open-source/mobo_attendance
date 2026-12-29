@@ -1,3 +1,5 @@
+import '../../../CommonWidgets/core/security/secure_storage_service.dart';
+import '../../../CommonWidgets/core/network/odoo_server_database.dart';
 import 'dart:convert';
 import 'package:odoo_rpc/odoo_rpc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,7 +17,7 @@ class CommonStorageService {
     await prefs.setString('userName', session.userName ?? '');
     await prefs.setString('userLogin', session.userLogin ?? '');
     await prefs.setInt('userId', session.userId ?? 0);
-    await prefs.setString('sessionId', session.sessionId);
+    await SessionSecureStorage.setSessionId(session.sessionId);
     await prefs.setString('serverVersion', session.serverVersion ?? '');
     await prefs.setString('userLang', session.userLang ?? '');
     await prefs.setInt('partnerId', session.partnerId ?? 0);
@@ -50,7 +52,7 @@ class CommonStorageService {
       'userId': prefs.getInt('userId') ?? 0,
       'url': prefs.getString('url') ?? '',
       'db': prefs.getString('database') ?? '',
-      'sessionId': prefs.getString('sessionId') ?? '',
+      'sessionId': await SessionSecureStorage.getSessionId() ?? '',
       'serverVersion': prefs.getString('serverVersion') ?? '',
       'userLang': prefs.getString('userLang') ?? '',
       'companyId': prefs.getInt('companyId') ?? 1,
@@ -66,7 +68,7 @@ class CommonStorageService {
   /// Clears all session and app data from SharedPreferences.
   Future<void> clearSession() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
+    await OdooServerDatabase.clearPreferencesKeepingDatabases(prefs);
   }
 
   /// Saves a map token string to local storage.
@@ -104,18 +106,25 @@ class CommonStorageService {
 
   /// Saves a single account to the list of logged-in accounts.
   ///
-  /// Ensures uniqueness by `userLogin` and sets a default empty image if missing.
+  /// Ensures uniqueness by `userLogin` + `url` + `database` (the same account
+  /// on a different server/database is a distinct entry) and sets a default
+  /// empty image if missing.
   Future<void> saveAccount(Map<String, dynamic> account) async {
     final prefs = await SharedPreferences.getInstance();
     final accounts = await getAccounts();
-    accounts.removeWhere((a) => a['userLogin'] == account['userLogin']);
+    accounts.removeWhere(
+      (a) =>
+          a['userLogin'] == account['userLogin'] &&
+          a['url'] == account['url'] &&
+          a['database'] == account['database'],
+    );
     if (!account.containsKey('image')) {
       account['image'] = '';
     }
 
     accounts.add(account);
 
-    await prefs.setString(_accountsKey, jsonEncode(accounts));
+    await _persistAccounts(prefs, accounts);
   }
 
   /// Retrieves all saved accounts as a list of maps.
@@ -123,8 +132,25 @@ class CommonStorageService {
     final prefs = await SharedPreferences.getInstance();
     final accountsJson = prefs.getString(_accountsKey);
     if (accountsJson == null) return [];
-    final decoded = jsonDecode(accountsJson) as List<dynamic>;
-    return decoded.cast<Map<String, dynamic>>();
+    final decoded = (jsonDecode(accountsJson) as List<dynamic>)
+        .map((e) => Map<String, dynamic>.from(e as Map))
+        .toList();
+    final migrated = await SessionSecureStorage.attachAccountSessions(decoded);
+    if (migrated) await _persistAccounts(prefs, decoded);
+    return decoded;
+  }
+
+  /// Writes the accounts list without their session IDs, which are kept in
+  /// secure storage.
+  Future<void> _persistAccounts(
+    SharedPreferences prefs,
+    List<Map<String, dynamic>> accounts,
+  ) async {
+    final stripped = <Map<String, dynamic>>[];
+    for (final account in accounts) {
+      stripped.add(await SessionSecureStorage.detachAccountSession(account));
+    }
+    await prefs.setString(_accountsKey, jsonEncode(stripped));
   }
 
   /// Clears all stored data while preserving `urlHistory` and `hasSeenGetStarted` flags.
@@ -133,7 +159,7 @@ class CommonStorageService {
     List<String> urlHistory = prefs.getStringList('urlHistory') ?? [];
     bool hasSeenGetStarted = prefs.getBool('hasSeenGetStarted') ?? false;
 
-    await prefs.clear();
+    await OdooServerDatabase.clearPreferencesKeepingDatabases(prefs);
     await prefs.setStringList('urlHistory', urlHistory);
     await prefs.setBool('hasSeenGetStarted', hasSeenGetStarted);
   }

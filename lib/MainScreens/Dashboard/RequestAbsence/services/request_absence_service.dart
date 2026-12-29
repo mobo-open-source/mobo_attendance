@@ -36,7 +36,6 @@ class RequestAbsenceService {
   /// Returns empty list on error or no types available.
   Future<List<Map<String, dynamic>>> loadLeaveType() async {
     try {
-
       final domain = [
         '|',
         ['requires_allocation', '=', 'no'],
@@ -78,7 +77,6 @@ class RequestAbsenceService {
   /// Returns empty list on error.
   Future<List<Map<String, dynamic>>> loadEmployees() async {
     try {
-
       final response = await CompanySessionManager.callKwWithCompany({
         'model': 'hr.employee',
         'method': 'search_read',
@@ -103,7 +101,6 @@ class RequestAbsenceService {
   /// Returns 0 if no matching employee is found or on error.
   Future<int> loadCurrentEmployeeId() async {
     try {
-
       final prefs = await SharedPreferences.getInstance();
       int userId = prefs.getInt('userId') ?? 0;
 
@@ -225,7 +222,9 @@ class RequestAbsenceService {
     } on OdooException catch (e) {
       return {
         "success": false,
-        "error":extractOdooValidationError(e)??"Failed to create leave, Please try again later.",
+        "error":
+            extractOdooValidationError(e) ??
+            "Failed to create leave, Please try again later.",
       };
     } catch (e) {
       return {

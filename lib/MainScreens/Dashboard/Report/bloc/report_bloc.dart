@@ -92,7 +92,7 @@ class ReportBloc extends Bloc<ReportEvent, ReportState> {
         state.copyWith(
           isLoading: false,
           filterLoading: false,
-          errorMessage: 'Failed to load data: $e',
+          errorMessage: 'Failed to load data. Please try again.',
         ),
       );
     }

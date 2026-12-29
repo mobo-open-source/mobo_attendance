@@ -4,16 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:intl/intl.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:lottie/lottie.dart';
 import 'package:mobo_attendance/CommonWidgets/globals.dart';
 import 'package:mobo_attendance/CommonWidgets/shared/widgets/snackbar.dart';
 import 'package:provider/provider.dart';
+import 'package:shimmer/shimmer.dart';
 import '../../../CommonWidgets/core/company/infrastructure/company_refresh_bus.dart';
 import '../../../CommonWidgets/core/company/providers/company_provider.dart';
 import '../../../CommonWidgets/core/language/translate_widget.dart';
 import '../../../CommonWidgets/core/providers/language_provider.dart';
-import '../../../CommonWidgets/core/providers/motion_provider.dart';
 import '../../AppBars/infrastructure/profile_refresh_bus.dart';
 import '../../AppBars/pages/common_app_bar.dart';
 import '../bloc/calendar_bloc.dart';
@@ -40,6 +39,8 @@ class CalendarPage extends StatefulWidget {
 }
 
 class _CalendarPageState extends State<CalendarPage> {
+  /// Last successfully loaded month, kept on screen while the next one loads.
+  CalendarLoaded? _lastShownData;
   // Maps language codes to localized digit representations (Arabic, Persian, Urdu, Bengali, Thai, Myanmar)
   static Map<String, Map<String, String>> _digitMaps = {
     'ar': {
@@ -154,7 +155,7 @@ class _CalendarPageState extends State<CalendarPage> {
   void initState() {
     super.initState();
     final now = DateTime.now();
-    selectedMonth = DateFormat.MMMM().format(now);
+    selectedMonth = months[now.month - 1];
     selectedYear = now.year;
     selectedDate = now;
   }
@@ -348,9 +349,7 @@ class _CalendarPageState extends State<CalendarPage> {
                     style: OutlinedButton.styleFrom(
                       foregroundColor: isDark ? Colors.white : Colors.black87,
                       backgroundColor: isDark ? Colors.grey[800] : Colors.white,
-                      side: BorderSide(
-                        color: isDark ? Colors.white : AppStyle.primaryColor,
-                      ),
+                      side: BorderSide(color: AppStyle.primaryColor),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
@@ -359,7 +358,7 @@ class _CalendarPageState extends State<CalendarPage> {
                       "CLOSE",
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.white : AppStyle.primaryColor,
+                        color: AppStyle.primaryColor,
                       ),
                     ),
                   ),
@@ -368,10 +367,8 @@ class _CalendarPageState extends State<CalendarPage> {
                 Expanded(
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: isDark
-                          ? Colors.white
-                          : AppStyle.primaryColor,
-                      foregroundColor: isDark ? Colors.black : Colors.white,
+                      backgroundColor: AppStyle.primaryColor,
+                      foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 20,
                         vertical: 12,
@@ -398,7 +395,7 @@ class _CalendarPageState extends State<CalendarPage> {
                       'SAVE',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.black : Colors.white,
+                        color: Colors.white,
                       ),
                     ),
                   ),
@@ -422,22 +419,16 @@ class _CalendarPageState extends State<CalendarPage> {
     });
   }
 
-  /// Custom back navigation with optional reduced motion support
+  /// Custom back navigation
   Future<bool> _handleBackNavigation() async {
-    final motionProvider = Provider.of<MotionProvider>(context, listen: false);
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) =>
             const CommonAppBar(initialIndex: 2),
-        transitionDuration: motionProvider.reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 300),
-        reverseTransitionDuration: motionProvider.reduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 300),
+        transitionDuration: const Duration(milliseconds: 300),
+        reverseTransitionDuration: const Duration(milliseconds: 300),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          if (motionProvider.reduceMotion) return child;
           return FadeTransition(opacity: animation, child: child);
         },
       ),
@@ -460,7 +451,7 @@ class _CalendarPageState extends State<CalendarPage> {
     return WillPopScope(
       onWillPop: _handleBackNavigation,
       child: Scaffold(
-        backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+        backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
         body: SafeArea(
           child: RefreshIndicator(
             onRefresh: () async {
@@ -478,7 +469,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 }
               }
             },
-            color: isDark ? Colors.white : AppStyle.primaryColor,
+            color: AppStyle.primaryColor,
             child: Column(
               children: [
                 Expanded(
@@ -490,16 +481,21 @@ class _CalendarPageState extends State<CalendarPage> {
                     },
                     builder: (context, state) {
                       if (state is CalendarLoading) {
-                        return Center(
-                          child: LoadingAnimationWidget.threeArchedCircle(
-                            color: isDark
-                                ? Colors.white
-                                : AppStyle.primaryColor,
-                            size: 60,
-                          ),
-                        );
+                        // Month change: keep the current calendar on screen
+                        // until the new month arrives (no shimmer flash).
+                        final prev = _lastShownData;
+                        if (prev != null) {
+                          return _buildCalendarWithDetails(
+                            prev.attendanceData,
+                            prev.workSchedule,
+                            isDark,
+                          );
+                        }
+                        return _buildCalendarShimmer(isDark);
                       }
                       if (state is CalendarLoaded) {
+                        if (state.permissionError)
+                          return _buildPermissionErrorState(isDark);
                         if (state.isAppNotInstalled)
                           return _buildErrorModuleCheckState(isDark);
                         if (state.catchError) return _buildErrorState(isDark);
@@ -508,19 +504,114 @@ class _CalendarPageState extends State<CalendarPage> {
                         if (state.attendanceData.isEmpty)
                           return _buildEmptyState(isDark);
 
+                        _lastShownData = state;
                         return _buildCalendarWithDetails(
                           state.attendanceData,
                           state.workSchedule,
                           isDark,
                         );
                       }
-                      return Center(child: tr("Loading attendance data..."));
+                      return _buildCalendarShimmer(isDark);
                     },
                   ),
                 ),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// Shimmer skeleton shown while attendance data loads
+  /// (mimics the calendar card and the day-detail card).
+  Widget _buildCalendarShimmer(bool isDark) {
+    final baseColor = isDark ? Colors.grey[800]! : Colors.grey[300]!;
+    final highlightColor = isDark ? Colors.grey[700]! : Colors.grey[100]!;
+
+    Widget bar(double w, double h, {double radius = 6}) => Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+
+    return Shimmer.fromColors(
+      baseColor: baseColor,
+      highlightColor: highlightColor,
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      bar(24, 24, radius: 12),
+                      bar(140, 20),
+                      bar(24, 24, radius: 12),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: List.generate(4, (_) => bar(64, 12)),
+                  ),
+                  const SizedBox(height: 24),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: List.generate(7, (_) => bar(32, 12)),
+                  ),
+                  const SizedBox(height: 16),
+                  for (int r = 0; r < 5; r++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: List.generate(
+                          7,
+                          (_) => bar(32, 32, radius: 16),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                children: [
+                  bar(48, 48, radius: 12),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        bar(120, 14),
+                        const SizedBox(height: 8),
+                        bar(200, 12),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -543,7 +634,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : const Color(0xFF1A1A1A),
+                  color: AppStyle.primaryColor,
                 ),
               ),
               const SizedBox(height: 8),
@@ -551,19 +642,75 @@ class _CalendarPageState extends State<CalendarPage> {
                 'Pull to refresh or tap retry',
                 style: TextStyle(
                   fontSize: 14,
-                  color: isDark ? Colors.white60 : Colors.black54,
+                  color: AppStyle.primaryColor.withOpacity(0.8),
                 ),
               ),
               const SizedBox(height: 20),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: isDark
-                      ? Colors.white
-                      : AppStyle.primaryColor,
+                  foregroundColor: AppStyle.primaryColor,
                   side: BorderSide(
-                    color: isDark
-                        ? Colors.grey[600]!
-                        : AppStyle.primaryColor.withOpacity(0.3),
+                    color: AppStyle.primaryColor.withOpacity(0.5),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                onPressed: () async {
+                  await context.read<CompanyProvider>().initialize();
+                  ProfileRefreshBus.notifyProfileRefresh();
+                  CompanyRefreshBus.notify();
+                },
+                child: tr('Retry'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Builds UI shown when the logged-in account lacks employee/HR access
+  /// rights in Odoo (e.g. a newly created user not yet assigned the
+  /// "Officer"/"User" role), instead of the misleading generic error screen.
+  Widget _buildPermissionErrorState(bool isDark) {
+    return Center(
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: Container(
+          height: MediaQuery.of(context).size.height * 0.7,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Lottie.asset('assets/Error_404.json', width: 300, height: 300),
+              tr(
+                'Access Restricted',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppStyle.primaryColor,
+                ),
+              ),
+              const SizedBox(height: 8),
+              tr(
+                'Your account does not have employee access permissions yet. Please contact your administrator to assign the required user role.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: AppStyle.primaryColor.withOpacity(0.8),
+                ),
+              ),
+              const SizedBox(height: 20),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppStyle.primaryColor,
+                  side: BorderSide(
+                    color: AppStyle.primaryColor.withOpacity(0.5),
                   ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
@@ -604,7 +751,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : const Color(0xFF1A1A1A),
+                  color: AppStyle.primaryColor,
                 ),
               ),
               const SizedBox(height: 8),
@@ -612,19 +759,15 @@ class _CalendarPageState extends State<CalendarPage> {
                 'Pull to refresh or tap retry after connecting your server',
                 style: TextStyle(
                   fontSize: 14,
-                  color: isDark ? Colors.white60 : Colors.black54,
+                  color: AppStyle.primaryColor.withOpacity(0.8),
                 ),
               ),
               const SizedBox(height: 20),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: isDark
-                      ? Colors.white
-                      : AppStyle.primaryColor,
+                  foregroundColor: AppStyle.primaryColor,
                   side: BorderSide(
-                    color: isDark
-                        ? Colors.grey[600]!
-                        : AppStyle.primaryColor.withOpacity(0.3),
+                    color: AppStyle.primaryColor.withOpacity(0.5),
                   ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
@@ -665,7 +808,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : const Color(0xFF1A1A1A),
+                  color: AppStyle.primaryColor,
                 ),
               ),
               const SizedBox(height: 8),
@@ -673,19 +816,15 @@ class _CalendarPageState extends State<CalendarPage> {
                 'Pull to refresh or tap retry after enable it',
                 style: TextStyle(
                   fontSize: 14,
-                  color: isDark ? Colors.white60 : Colors.black54,
+                  color: AppStyle.primaryColor.withOpacity(0.8),
                 ),
               ),
               const SizedBox(height: 20),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: isDark
-                      ? Colors.white
-                      : AppStyle.primaryColor,
+                  foregroundColor: AppStyle.primaryColor,
                   side: BorderSide(
-                    color: isDark
-                        ? Colors.grey[600]!
-                        : AppStyle.primaryColor.withOpacity(0.3),
+                    color: AppStyle.primaryColor.withOpacity(0.5),
                   ),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 20,
@@ -976,14 +1115,21 @@ class _CalendarPageState extends State<CalendarPage> {
           }
       }
     }
+    // A date with no record that lies in the future is a future date.
+    if (selectedDayData == null &&
+        selectedDate != null &&
+        selectedDate!.isAfter(DateTime.now())) {
+      status = "FUTURE DATE";
+    }
+    final bool isFutureDate = status == "FUTURE DATE";
     Color getClockInColor(bool isDark) {
       if (rawClockIn == null) return Colors.grey;
-      return rawClockIn!.isAfter(shiftFrom) ? Colors.red : Colors.green;
+      return rawClockIn.isAfter(shiftFrom) ? Colors.red : Colors.green;
     }
 
     Color getClockOutColor(bool isDark) {
       if (rawClockOut == null) return Colors.grey;
-      return rawClockOut!.isBefore(shiftTo) ? Colors.red : Colors.green;
+      return rawClockOut.isBefore(shiftTo) ? Colors.red : Colors.green;
     }
 
     final inStatus = getClockInStatus(rawClockIn, shiftFrom);
@@ -996,68 +1142,96 @@ class _CalendarPageState extends State<CalendarPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Calendar card, drawn as the Mobo Employees (Approvals) calendar:
+            // one rounded card with a brand-filled previous / month / next row,
+            // the legend, a pale brand-tint weekday strip and the month grid.
             Padding(
               padding: const EdgeInsets.all(8),
               child: Container(
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
+                  color: isDark ? Colors.grey.shade800 : Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: const [
                     BoxShadow(
-                      color: isDark
-                          ? Colors.black26
-                          : Colors.black.withOpacity(0.08),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
+                      color: Color(0x0D000000),
+                      offset: Offset(0, 6),
+                      blurRadius: 16,
+                      spreadRadius: 2,
                     ),
                   ],
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.chevron_left, size: 30),
-                          color: isDark ? Colors.white : Colors.black,
-                          onPressed: () => _goToPreviousMonth(),
-                        ),
-                        Expanded(
-                          child: GestureDetector(
-                            onTap: () => _showMonthYearPicker(langCode),
-                            child: Center(
-                              child: Text(
-                                "${catchTranslate(context, selectedMonth)} ${localeNumber(selectedYear.toString(), langCode)}",
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark ? Colors.white : Colors.black87,
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Material(
+                            color: AppStyle.primaryColor,
+                            borderRadius: BorderRadius.circular(12),
+                            clipBehavior: Clip.antiAlias,
+                            child: IconButton(
+                              tooltip: 'Previous month',
+                              color: Colors.white,
+                              icon: const Icon(Icons.chevron_left),
+                              onPressed: () => _goToPreviousMonth(),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () => _showMonthYearPicker(langCode),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 13,
+                                ),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: AppStyle.primaryColor,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  "${catchTranslate(context, selectedMonth)} ${localeNumber(selectedYear.toString(), langCode)}",
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.chevron_right, size: 30),
-                          color: isDark ? Colors.white : Colors.black,
-                          onPressed: () => _goToNextMonth(),
-                        ),
-                      ],
+                          const SizedBox(width: 10),
+                          Material(
+                            color: AppStyle.primaryColor,
+                            borderRadius: BorderRadius.circular(12),
+                            clipBehavior: Clip.antiAlias,
+                            child: IconButton(
+                              tooltip: 'Next month',
+                              color: Colors.white,
+                              icon: const Icon(Icons.chevron_right),
+                              onPressed: () => _goToNextMonth(),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-
-                    const SizedBox(height: 20),
-
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: _buildCalendarLegend(isDark),
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: _buildCalendarLegend(isDark),
+                      ),
                     ),
-
-                    const SizedBox(height: 24),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : const Color(0xFFFCE7EE),
                       child: Row(
-                        children: List.generate(7, (i) {
-                          final days = [
+                        children: [
+                          for (final d in const [
                             'SUN',
                             'MON',
                             'TUE',
@@ -1065,291 +1239,263 @@ class _CalendarPageState extends State<CalendarPage> {
                             'THU',
                             'FRI',
                             'SAT',
-                          ];
-                          return Expanded(
-                            child: Center(
-                              child: tr(
-                                days[i],
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
-                                  color: isDark ? Colors.white : Colors.black,
+                          ])
+                            Expanded(
+                              child: Center(
+                                child: tr(
+                                  d,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: isDark
+                                        ? Colors.white
+                                        : AppStyle.primaryColor,
+                                  ),
                                 ),
                               ),
                             ),
-                          );
-                        }),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: const EdgeInsets.only(bottom: 8),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 7,
+                            mainAxisExtent: 52,
+                          ),
+                      itemCount: startingWeekday + daysInMonth,
+                      itemBuilder: (context, index) {
+                        if (index < startingWeekday) {
+                          return const SizedBox.shrink();
+                        }
+                        final int dayNumber = index - startingWeekday + 1;
+                        final DateTime date = DateTime(
+                          selectedYear,
+                          monthIndex,
+                          dayNumber,
+                        );
+                        final now = DateTime.now();
+                        final bool isToday = DateUtils.isSameDay(now, date);
+                        final bool isSelected =
+                            selectedDate != null &&
+                            DateUtils.isSameDay(selectedDate, date);
+                        final bool isSunday = date.weekday == DateTime.sunday;
+                        final Color? dotColor = _getDotColorForDate(
+                          date,
+                          dayMap,
+                        );
+                        final Map<String, dynamic>? dayData =
+                            dayMap[date.day.toString()];
+                        final bool isHoliday =
+                            dayData != null && dayData['type'] == 'holiday';
+                        final bool isUnusual = isHoliday || isSunday;
 
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 7,
-                              childAspectRatio: 1.1,
-                            ),
-                        itemCount: startingWeekday + daysInMonth,
-                        itemBuilder: (context, index) {
-                          final bool isCurrentMonth =
-                              index >= startingWeekday &&
-                              index < startingWeekday + daysInMonth;
-
-                          if (index < startingWeekday) {
-                            return const SizedBox();
-                          }
-
-                          final int dayNumber = index - startingWeekday + 1;
-                          final DateTime date = DateTime(
-                            selectedYear,
-                            monthIndex,
-                            dayNumber,
-                          );
-
-                          final bool isToday =
-                              DateTime.now().year == date.year &&
-                              DateTime.now().month == date.month &&
-                              DateTime.now().day == date.day;
-
-                          final bool isSelected =
-                              selectedDate != null &&
-                              selectedDate!.year == date.year &&
-                              selectedDate!.month == date.month &&
-                              selectedDate!.day == date.day;
-
-                          final bool isSunday = date.weekday == DateTime.sunday;
-                          final Color? dotColor = _getDotColorForDate(
-                            date,
-                            dayMap,
-                          );
-
-                          final String dayKey = date.day.toString();
-                          final Map<String, dynamic>? dayData = dayMap[dayKey];
-
-                          final bool isHoliday =
-                              dayData != null && dayData['type'] == 'holiday';
-
-                          return GestureDetector(
-                            onTap: isCurrentMonth
-                                ? () => _onDateSelected(dayNumber)
-                                : null,
-                            child: Opacity(
-                              opacity: isCurrentMonth ? 1 : 0.4,
-                              child: Container(
-                                margin: const EdgeInsets.all(4),
+                        return GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _onDateSelected(dayNumber),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  color: isSelected
-                                      ? AppStyle.primaryColor.withOpacity(0.18)
-                                      : Colors.transparent,
                                   shape: BoxShape.circle,
-                                  border: (isToday && !isSelected)
+                                  color: isToday && !isSelected
+                                      ? (isDark
+                                            ? AppStyle.primaryColor.withValues(
+                                                alpha: 0.18,
+                                              )
+                                            : const Color(0xFFF6DCDC))
+                                      : null,
+                                  border: isSelected
                                       ? Border.all(
-                                          color: Colors.blue[200]!,
+                                          color: AppStyle.primaryColor,
                                           width: 2,
                                         )
                                       : null,
                                 ),
-                                child: Stack(
-                                  children: [
-                                    Center(
-                                      child: Text(
-                                        "$dayNumber",
-                                        style: TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: isSelected || isToday
-                                              ? FontWeight.bold
-                                              : FontWeight.w600,
-                                          color: isHoliday
-                                              ? Colors.black.withOpacity(0.3)
-                                              : isSunday
-                                              ? Colors.black54
-                                              : isDark
+                                child: Text(
+                                  '$dayNumber',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: isUnusual
+                                        ? Colors.grey.shade500
+                                        : (isDark
                                               ? Colors.white
-                                              : (isSelected
-                                                    ? AppStyle.primaryColor
-                                                    : Colors.black),
-                                        ),
-                                      ),
-                                    ),
-                                    if (dotColor != null && !isHoliday)
-                                      Positioned(
-                                        bottom: 3,
-                                        left: 0,
-                                        right: 0,
-                                        child: Center(
-                                          child: Container(
-                                            width: 4,
-                                            height: 4,
-                                            decoration: BoxDecoration(
-                                              color: dotColor,
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                  ],
+                                              : Colors.black),
+                                  ),
                                 ),
                               ),
-                            ),
-                          );
-                        },
-                      ),
+                              if (dotColor != null && !isHoliday)
+                                Positioned(
+                                  bottom: 6,
+                                  child: Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: BoxDecoration(
+                                      color: dotColor,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
-                    SizedBox(height: 10),
                   ],
                 ),
               ),
             ),
+            // Day-details card, drawn as the Mobo Employees (Approvals) day
+            // card: a hairline-bordered 12px card with the date and a status
+            // pill on one row, a grey line across the full width, then the
+            // day's detail line beneath.
             Padding(
               padding: const EdgeInsets.all(8.0),
               child: Container(
+                width: double.infinity,
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: isDark
-                          ? Colors.black26
-                          : Colors.black.withOpacity(0.08),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  color: isDark ? Colors.grey.shade800 : Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: isDark ? Colors.white12 : const Color(0xFFEDEDEB),
+                  ),
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Row(
-                    children: [
-                      if (!shouldShowAttendanceDetails) ...[
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? _getStatusColor(
-                                    status,
-                                    isDark,
-                                  ).withOpacity(0.6)
-                                : _getStatusColor(
-                                    status,
-                                    isDark,
-                                  ).withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 8, 6, 0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              hasSelectedDate
+                                  ? localeNumber(
+                                      DateFormat(
+                                        'EEE, MMM dd, yyyy',
+                                      ).format(selectedDate!),
+                                      langCode,
+                                    )
+                                  : catchTranslate(context, "Select a date"),
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.white : Colors.black,
+                              ),
+                            ),
                           ),
-                          child: Icon(
-                            _getInfoIconForStatus(status),
-                            size: 24,
-                            color: isDark
-                                ? Colors.white
-                                : _getStatusColor(status, isDark),
-                          ),
-                        ),
-                        SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  displayDate,
-                                  textHeightBehavior: const TextHeightBehavior(
-                                    applyHeightToFirstAscent: false,
-                                    applyHeightToLastDescent: false,
-                                  ),
-                                  style: shouldShowAttendanceDetails
-                                      ? TextStyle(
-                                          fontSize: 16,
-                                          height: 1.0,
-                                          fontWeight: FontWeight.w600,
-                                          color: isDark
-                                              ? Colors.white
-                                              : Colors.black,
-                                        )
-                                      : TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.bold,
-                                          color: isDark
-                                              ? Colors.white
-                                              : Colors.black87,
-                                        ),
+                          if (hasSelectedDate)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isFutureDate
+                                    ? Colors.orange.withValues(alpha: 0.12)
+                                    : _getStatusColor(
+                                        status,
+                                        isDark,
+                                      ).withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                formatStatus(status),
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: isFutureDate
+                                      ? Colors.orange
+                                      : _getStatusColor(status, isDark),
                                 ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? Colors.white.withOpacity(0.15)
-                                        : _getStatusColor(
-                                            status,
-                                            isDark,
-                                          ).withOpacity(0.10),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    formatStatus(status),
+                              ),
+                            ),
+                          IconButton(
+                            tooltip: 'Close',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: hasSelectedDate
+                                ? () => setState(() => selectedDate = null)
+                                : null,
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: isDark
+                                  ? Colors.white70
+                                  : const Color(0xFF6A7282),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Grey line under the heading, full width of the card.
+                    Divider(
+                      height: 12,
+                      thickness: 1,
+                      color: isDark ? Colors.white38 : const Color(0xFFBDBDBD),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 6, 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (hasSelectedDate) ...[
+                            Padding(
+                              padding: const EdgeInsets.only(top: 5),
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: isFutureDate
+                                      ? Colors.orange
+                                      : _getStatusColor(status, isDark),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (hasSelectedDate) ...[
+                                  Text(
+                                    shouldShowAttendanceDetails
+                                        ? "${catchTranslate(context, 'Shift Time')} $shiftTime"
+                                        : _getFriendlyMessageForStatus(status),
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 13,
                                       fontWeight: FontWeight.w600,
-                                      color: _getStatusColor(status, isDark),
-                                      letterSpacing: 0.1,
+                                      color: isDark
+                                          ? Colors.white
+                                          : Colors.black,
                                     ),
                                   ),
-                                ),
+                                ] else
+                                  tr(
+                                    "Tap a date to view details",
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: isDark
+                                          ? Colors.white70
+                                          : const Color(0xFF6A7282),
+                                    ),
+                                  ),
                               ],
                             ),
-                            if (hasSelectedDate) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                shouldShowAttendanceDetails
-                                    ? "${catchTranslate(context, 'Shift Time')} $shiftTime"
-                                    : _getFriendlyMessageForStatus(status),
-                                textHeightBehavior: const TextHeightBehavior(
-                                  applyHeightToFirstAscent: false,
-                                  applyHeightToLastDescent: false,
-                                ),
-                                style: shouldShowAttendanceDetails
-                                    ? TextStyle(
-                                        fontSize: 14,
-                                        height: 1.05,
-                                        color: isDark
-                                            ? Colors.white70
-                                            : Colors.black87,
-                                      )
-                                    : TextStyle(
-                                        fontSize: 12,
-                                        color: isDark
-                                            ? Colors.grey[400]!
-                                            : Colors.grey[600]!,
-                                      ),
-                              ),
-                            ] else ...[
-                              SizedBox(height: 10),
-                              tr(
-                                "Tap a date to view details",
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  height: 1.05,
-                                  color: isDark
-                                      ? Colors.white70
-                                      : Colors.black87,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -1423,6 +1569,7 @@ class _CalendarPageState extends State<CalendarPage> {
 
   /// Renders small legend explaining meaning of each dot color
   Widget _buildCalendarLegend(bool isDark) {
+    final labelColor = isDark ? Colors.white : Colors.black;
     Widget item(Color color, String label) {
       return Row(
         mainAxisSize: MainAxisSize.min,
@@ -1436,25 +1583,26 @@ class _CalendarPageState extends State<CalendarPage> {
           tr(
             label,
             style: TextStyle(
-              fontSize: 12,
-              color: isDark ? Colors.white : Colors.black,
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+              color: labelColor,
             ),
           ),
         ],
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          item(Colors.green, "Present"),
-          item(Colors.yellow[700]!, "Absent"),
-          item(Colors.red, "Leave"),
-          item(Colors.black.withOpacity(0.3), "Holiday"),
-        ],
-      ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        item(Colors.green, "Present"),
+        const SizedBox(width: 20),
+        item(Colors.yellow[700]!, "Absent"),
+        const SizedBox(width: 20),
+        item(Colors.red, "Leave"),
+        const SizedBox(width: 20),
+        item(Colors.black.withOpacity(0.3), "Holiday"),
+      ],
     );
   }
 

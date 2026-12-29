@@ -1,3 +1,4 @@
+import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_outlined_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hugeicons/hugeicons.dart';
@@ -8,6 +9,9 @@ import 'package:shimmer/shimmer.dart';
 import '../../../../CommonWidgets/core/language/translate_widget.dart';
 import '../../../../CommonWidgets/core/providers/language_provider.dart';
 import '../../../../CommonWidgets/globals.dart';
+import '../../../../CommonWidgets/shared/widgets/custom_search_textfield.dart';
+import '../../../../CommonWidgets/shared/widgets/mobo_filter_sheet.dart';
+import '../../../../CommonWidgets/shared/widgets/mobo_list_summary_row.dart';
 import '../../../../Rating/review_service.dart';
 import '../bloc/pending_leave_bloc.dart';
 
@@ -167,429 +171,58 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
     );
   }
 
-  /// Opens bottom sheet with Filter & Group By tabs (using temp states for preview)
+  /// Opens the shared Filter & Group By sheet (draft until Apply).
   void _openFilterGroupBySheet(BuildContext context) {
     final bloc = context.read<PendingLeaveBloc>();
+    final s = bloc.state;
     bloc.add(
       InitializeTempFilters(
-        filters: bloc.state.selectedFilters,
-        groupBy: bloc.state.selectedGroupBy,
-        startDateUnit: bloc.state.selectedStartDateUnit,
+        filters: s.selectedFilters,
+        groupBy: s.selectedGroupBy,
+        startDateUnit: s.selectedStartDateUnit,
       ),
     );
-    final blocContext = context;
-    final translationService = context.read<LanguageProvider>();
 
-    showModalBottomSheet(
+    showMoboFilterSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) {
-        return BlocBuilder<PendingLeaveBloc, PendingLeaveState>(
-          bloc: BlocProvider.of<PendingLeaveBloc>(blocContext),
-          builder: (context, state) {
-            return StatefulBuilder(
-              builder: (context, setDialogState) {
-                final isDark = Theme.of(context).brightness == Brightness.dark;
-
-                return Container(
-                  height: MediaQuery.of(context).size.height * 0.8,
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF232323) : Colors.white,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(16),
-                    ),
-                  ),
-                  child: DefaultTabController(
-                    length: 2,
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 16,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: tr(
-                                  'Filter & Group By',
-                                  style: TextStyle(
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.black87,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              const Spacer(),
-                              IconButton(
-                                onPressed: () => Navigator.pop(context),
-                                icon: Icon(
-                                  Icons.close,
-                                  color: isDark ? Colors.white : Colors.black54,
-                                ),
-                                splashRadius: 20,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(
-                            color: isDark ? Colors.grey[800] : Colors.grey[100],
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: TabBar(
-                            indicator: BoxDecoration(
-                              color: isDark
-                                  ? Color(0xFF2A2A2A)
-                                  : AppStyle.primaryColor,
-                              borderRadius: BorderRadius.circular(10),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: isDark
-                                      ? Color(0xFF2A2A2A).withOpacity(0.3)
-                                      : AppStyle.primaryColor.withOpacity(0.3),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            indicatorPadding: const EdgeInsets.all(4),
-                            indicatorSize: TabBarIndicatorSize.tab,
-                            dividerColor: Colors.transparent,
-                            labelColor: Colors.white,
-                            unselectedLabelColor: isDark
-                                ? Colors.grey[400]
-                                : Colors.grey[600],
-                            labelStyle: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
-                            ),
-                            unselectedLabelStyle: TextStyle(
-                              fontWeight: FontWeight.w500,
-                              fontSize: 14,
-                            ),
-                            tabs: [
-                              Tab(
-                                height: 48,
-                                text: translationService.getCached('Filter'),
-                              ),
-                              Tab(
-                                height: 48,
-                                text: translationService.getCached('Group By'),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Expanded(
-                          child: TabBarView(
-                            children: [
-                              _buildFilterTab(
-                                blocContext,
-                                setDialogState,
-                                state,
-                                isDark,
-                              ),
-                              _buildGroupByTab(
-                                blocContext,
-                                setDialogState,
-                                state,
-                                isDark,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: isDark ? Colors.grey[850] : Colors.grey[50],
-                            border: Border(
-                              top: BorderSide(
-                                color: isDark
-                                    ? Colors.grey[700]!
-                                    : Colors.grey[200]!,
-                              ),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton(
-                                  onPressed: () {
-                                    blocContext.read<PendingLeaveBloc>().add(
-                                      ClearAllPendingFiltersAndGroupBy(),
-                                    );
-                                    Navigator.pop(context);
-                                  },
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: isDark
-                                        ? Colors.white
-                                        : Colors.black87,
-                                    side: BorderSide(
-                                      color: isDark
-                                          ? Colors.grey[600]!
-                                          : Colors.grey[300]!,
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 12,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  child: tr(
-                                    'Clear All',
-                                    style: TextStyle(
-                                      color: isDark
-                                          ? Colors.white
-                                          : Colors.black,
-                                      fontWeight: FontWeight.normal,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                flex: 2,
-                                child: ElevatedButton(
-                                  onPressed: () {
-                                    blocContext.read<PendingLeaveBloc>().add(
-                                      ApplyFiltersAndGroupBy(),
-                                    );
-                                    Navigator.pop(context);
-                                  },
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: isDark
-                                        ? Colors.white
-                                        : AppStyle.primaryColor,
-                                    foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 12,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                  ),
-                                  child: tr(
-                                    'Apply',
-                                    style: TextStyle(
-                                      color: isDark
-                                          ? Colors.black
-                                          : Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            );
-          },
+      filters: [
+        for (final e in filterTechnicalNames.entries)
+          MoboFilterOption(id: e.value, label: e.key),
+      ],
+      groupBys: [
+        for (final e in groupTechnicalNames.entries)
+          MoboGroupOption(
+            id: e.value,
+            label: e.key,
+            subOptions: e.value == 'start_date'
+                ? [
+                    for (final u in startDateUnits.entries)
+                      MoboFilterOption(id: u.value, label: u.key),
+                  ]
+                : const [],
+            defaultSubOption: e.value == 'start_date'
+                ? s.selectedStartDateUnit
+                : null,
+          ),
+      ],
+      selectedFilterIds: s.selectedFilters,
+      groupBy: s.selectedGroupBy.isEmpty ? null : s.selectedGroupBy,
+      subOption: s.selectedGroupBy == 'start_date'
+          ? s.selectedStartDateUnit
+          : null,
+      onApply: (result) {
+        bloc.add(UpdateTempFilters(result.filterIds));
+        // Empty groupBy means "none" in the bloc.
+        final groupBy = result.groupBy ?? '';
+        bloc.add(
+          UpdateTempGroupBy(
+            groupBy: groupBy,
+            startDateUnit: groupBy == 'start_date' ? result.subOption : null,
+          ),
         );
+        bloc.add(ApplyFiltersAndGroupBy());
       },
-    );
-  }
-
-  /// Builds the "Filter" tab content (approval stage chips)
-  Widget _buildFilterTab(
-    BuildContext context,
-    StateSetter setDialogState,
-    PendingLeaveState state,
-    bool isDark,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: filterTechnicalNames.entries.map((entry) {
-          final technical = entry.value;
-          final selected = state.tempSelectedFilters.contains(technical);
-          return FilterChip(
-            label: tr(
-              entry.key,
-              style: TextStyle(
-                fontSize: 13,
-                color: selected
-                    ? Colors.white
-                    : (isDark ? Colors.white70 : Colors.black87),
-              ),
-            ),
-            selected: selected,
-            onSelected: (val) {
-              setDialogState(() {
-                final newFilters = List<String>.from(state.tempSelectedFilters);
-                if (val) {
-                  newFilters.add(technical);
-                } else {
-                  newFilters.remove(technical);
-                }
-                context.read<PendingLeaveBloc>().add(
-                  UpdateTempFilters(newFilters),
-                );
-              });
-            },
-
-            selectedColor: isDark ? Color(0xFF131313) : AppStyle.primaryColor,
-            backgroundColor: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-            checkmarkColor: Colors.white,
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-  /// Builds the "Group By" tab content (type/status/date options)
-  Widget _buildGroupByTab(
-    BuildContext context,
-    StateSetter setDialogState,
-    PendingLeaveState state,
-    bool isDark,
-  ) {
-    return ListView(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      children: groupTechnicalNames.entries.map((entry) {
-        final label = entry.key;
-        final technical = entry.value;
-        final isSelected = state.tempSelectedGroupBy == technical;
-
-        if (label == "Start Date") {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _groupByItem(
-                context,
-                setDialogState,
-                label,
-                technical,
-                isSelected,
-                isDark,
-                onTap: () {
-                  context.read<PendingLeaveBloc>().add(
-                    UpdateTempGroupBy(groupBy: technical),
-                  );
-                },
-              ),
-              if (isSelected)
-                ...startDateUnits.entries.map((unitEntry) {
-                  final unitLabel = unitEntry.key;
-                  final unitTech = unitEntry.value;
-                  final unitSelected =
-                      state.tempSelectedStartDateUnit == unitTech;
-
-                  return Padding(
-                    padding: const EdgeInsets.only(left: 40),
-                    child: _groupByItem(
-                      context,
-                      setDialogState,
-                      unitLabel,
-                      unitTech,
-                      unitSelected,
-                      isDark,
-                      isSubItem: true,
-                      onTap: () {
-                        context.read<PendingLeaveBloc>().add(
-                          UpdateTempGroupBy(
-                            groupBy: 'start_date',
-                            startDateUnit: unitTech,
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                }),
-            ],
-          );
-        }
-
-        return _groupByItem(
-          context,
-          setDialogState,
-          label,
-          technical,
-          isSelected,
-          isDark,
-          onTap: () {
-            context.read<PendingLeaveBloc>().add(
-              UpdateTempGroupBy(groupBy: technical),
-            );
-          },
-        );
-      }).toList(),
-    );
-  }
-
-  /// Reusable selectable item for group-by options (radio-style)
-  Widget _groupByItem(
-    BuildContext context,
-    StateSetter setDialogState,
-    String label,
-    String technical,
-    bool isSelected,
-    bool isDark, {
-    bool isSubItem = false,
-    VoidCallback? onTap,
-  }) {
-    return GestureDetector(
-      onTap:
-          onTap ??
-          () {
-            setDialogState(() {
-              if (isSubItem) {
-                context.read<PendingLeaveBloc>().add(
-                  UpdateTempGroupBy(
-                    groupBy: 'start_date',
-                    startDateUnit: technical,
-                  ),
-                );
-              } else {
-                context.read<PendingLeaveBloc>().add(
-                  UpdateTempGroupBy(groupBy: technical),
-                );
-              }
-            });
-          },
-      child: Container(
-        padding: isSubItem
-            ? const EdgeInsets.symmetric(vertical: 6, horizontal: 8)
-            : const EdgeInsets.symmetric(vertical: 12),
-        margin: const EdgeInsets.only(bottom: 6, left: 12),
-        child: Row(
-          children: [
-            Icon(
-              isSelected
-                  ? Icons.radio_button_checked
-                  : Icons.radio_button_unchecked,
-              color: isSelected
-                  ? (isDark ? Colors.white : AppStyle.primaryColor)
-                  : Colors.grey,
-              size: 22,
-            ),
-            const SizedBox(width: 10),
-            tr(
-              label,
-              style: TextStyle(
-                color: isDark ? Colors.white70 : Colors.black87,
-                fontSize: isSubItem ? 14 : 15,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
+      onClearAll: () => bloc.add(ClearAllPendingFiltersAndGroupBy()),
     );
   }
 
@@ -600,7 +233,7 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
     final locale = translationService.currentCode;
 
     return Scaffold(
-      backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+      backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
       appBar: AppBar(
         elevation: 0,
         backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
@@ -637,282 +270,83 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
                       horizontal: 17,
                       vertical: 10,
                     ),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-                        border: Border.all(color: Colors.transparent, width: 1),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.1),
-                            blurRadius: 6,
-                            spreadRadius: 1,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
+                    child: CustomSearchTextField(
+                      controller: _searchController,
+                      hintText: translationService.getCached(
+                        'Search by Name, Date and Time-off type',
                       ),
-                      child: TextField(
-                        controller: _searchController,
-                        decoration: InputDecoration(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          hintText: translationService.getCached(
-                            'Search by Name, Date and Time-off type',
-                          ),
-                          hintStyle: TextStyle(
-                            color: isDark ? Colors.white : Color(0xff1E1E1E),
-                            fontFamily: TextStyle().fontFamily,
-                            fontWeight: FontWeight.w400,
-                            fontStyle: FontStyle.normal,
-                            fontSize: 15,
-                            height: 1.0,
-                            letterSpacing: 0.0,
-                          ),
-                          prefixIcon: IconButton(
-                            icon: Icon(
-                              HugeIcons.strokeRoundedFilterHorizontal,
-                              color: isDark
-                                  ? Colors.grey[400]
-                                  : Colors.grey[600],
-                              size: 18,
-                            ),
-                            tooltip: translationService.getCached(
-                              'Filter & Group By',
-                            ),
-                            onPressed: () => _openFilterGroupBySheet(context),
-                          ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none,
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(
-                              color: isDark
-                                  ? Colors.white
-                                  : AppStyle.primaryColor,
-                            ),
-                          ),
-                        ),
-                        onChanged: (value) {
-                          context.read<PendingLeaveBloc>().add(
-                            UpdatePendingSearchQuery(value),
-                          );
-                        },
+                      filterTooltip: translationService.getCached(
+                        'Filter & Group By',
                       ),
+                      onFilterTap: () => _openFilterGroupBySheet(context),
+                      onChanged: (value) {
+                        context.read<PendingLeaveBloc>().add(
+                          UpdatePendingSearchQuery(value),
+                        );
+                      },
                     ),
                   ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(left: 20),
-                        child: Row(
-                          children: [
-                            if (state.selectedFilters.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? Colors.white70
-                                        : Colors.black,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        localeNumber(
-                                          state.selectedFilters.length
-                                              .toString(),
-                                          locale,
-                                        ),
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: isDark
-                                              ? Colors.black
-                                              : Colors.white,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      tr(
-                                        "Active",
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: isDark
-                                              ? Colors.black
-                                              : Colors.white,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-
-                            if (state.selectedGroupBy.isNotEmpty)
-                              Builder(
-                                builder: (context) {
-                                  String displayName = "Unknown";
-                                  final groupDisplayMap = {
-                                    "type": "Type",
-                                    "status": "Status",
-                                    "start_date": "Start Date",
-                                  };
-                                  displayName =
-                                      groupDisplayMap[state.selectedGroupBy] ??
-                                      state.selectedGroupBy.replaceAll(
-                                        '_',
-                                        ' ',
-                                      );
-                                  if (state.selectedGroupBy == "start_date" &&
-                                      state.selectedStartDateUnit.isNotEmpty) {
-                                    final unitMap = {
-                                      "year": "Year",
-                                      "quarter": "Quarter",
-                                      "month": "Month",
-                                      "week": "Week",
-                                      "day": "Day",
-                                    };
-
-                                    final unitDisplay =
-                                        unitMap[state.selectedStartDateUnit] ??
-                                        state.selectedStartDateUnit;
-
-                                    displayName = "Start Date ($unitDisplay)";
-                                  }
-
-                                  return Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: isDark
-                                          ? Colors.white70
-                                          : Colors.black,
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          HugeIcons.strokeRoundedLayer,
-                                          size: 16,
-                                          color: isDark
-                                              ? Colors.black
-                                              : Colors.white,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        tr(
-                                          displayName,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: isDark
-                                                ? Colors.black
-                                                : Colors.white,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-                            if (state.selectedFilters.isEmpty &&
-                                state.selectedGroupBy.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                  vertical: 6,
-                                ),
-                                child: tr(
-                                  "No filters applied",
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: isDark
-                                        ? Colors.white70
-                                        : Colors.black54,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ),
-                          ],
+                  Builder(
+                    builder: (context) {
+                      final groupDisplayMap = {
+                        "type": "Type",
+                        "status": "Status",
+                        "start_date": "Start Date",
+                      };
+                      String? groupLabel;
+                      if (state.selectedGroupBy.isNotEmpty) {
+                        groupLabel =
+                            groupDisplayMap[state.selectedGroupBy] ??
+                            state.selectedGroupBy.replaceAll('_', ' ');
+                        if (state.selectedGroupBy == "start_date" &&
+                            state.selectedStartDateUnit.isNotEmpty) {
+                          final unitMap = {
+                            "year": "Year",
+                            "quarter": "Quarter",
+                            "month": "Month",
+                            "week": "Week",
+                            "day": "Day",
+                          };
+                          final unitDisplay =
+                              unitMap[state.selectedStartDateUnit] ??
+                              state.selectedStartDateUnit;
+                          groupLabel = "Start Date ($unitDisplay)";
+                        }
+                        groupLabel =
+                            translationService.getCached(groupLabel) ??
+                            groupLabel;
+                      }
+                      final hasNext =
+                          (state.currentPage + 1) * state.itemsPerPage <
+                          state.totalCount;
+                      return MoboListSummaryRow(
+                        filterCount: state.selectedFilters.length,
+                        activeLabel:
+                            '${localeNumber(state.selectedFilters.length.toString(), locale)} ${translationService.getCached('Active') ?? 'Active'}',
+                        noFiltersLabel:
+                            translationService.getCached(
+                              'No filters applied',
+                            ) ??
+                            'No filters applied',
+                        groupByLabel: groupLabel,
+                        rangeText:
+                            "${localeNumber(state.pageRange.toString(), locale)}/${localeNumber(state.totalCount.toString(), locale)}",
+                        canGoPrevious: state.currentPage > 0,
+                        canGoNext: hasNext,
+                        onPrevious: () => context.read<PendingLeaveBloc>().add(
+                          FetchPendingLeaves(
+                            page: state.currentPage - 1,
+                            isPagination: true,
+                          ),
                         ),
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? Colors.white10
-                                  : Colors.grey.shade100,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              "${localeNumber(state.pageRange.toString(), locale)} / ${localeNumber(state.totalCount.toString(), locale)}",
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: isDark ? Colors.white70 : Colors.black87,
-                              ),
-                            ),
+                        onNext: () => context.read<PendingLeaveBloc>().add(
+                          FetchPendingLeaves(
+                            page: state.currentPage + 1,
+                            isPagination: true,
                           ),
-                          IconButton(
-                            icon: Icon(
-                              HugeIcons.strokeRoundedArrowLeft01,
-                              color: state.currentPage > 0
-                                  ? (isDark ? Colors.white70 : Colors.black87)
-                                  : (isDark
-                                        ? Colors.grey[800]
-                                        : Colors.grey.withOpacity(0.7)),
-                            ),
-                            onPressed: state.currentPage > 0
-                                ? () => context.read<PendingLeaveBloc>().add(
-                                    FetchPendingLeaves(
-                                      page: state.currentPage - 1,
-                                      isPagination: true,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                          IconButton(
-                            icon: Icon(
-                              HugeIcons.strokeRoundedArrowRight01,
-                              color:
-                                  (state.currentPage + 1) * state.itemsPerPage <
-                                      state.totalCount
-                                  ? (isDark ? Colors.white70 : Colors.black87)
-                                  : (isDark
-                                        ? Colors.grey[800]
-                                        : Colors.grey.withOpacity(0.7)),
-                            ),
-                            onPressed:
-                                (state.currentPage + 1) * state.itemsPerPage <
-                                    state.totalCount
-                                ? () => context.read<PendingLeaveBloc>().add(
-                                    FetchPendingLeaves(
-                                      page: state.currentPage + 1,
-                                      isPagination: true,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      );
+                    },
                   ),
                   Expanded(
                     child: state.isLoading
@@ -941,8 +375,7 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
                                   ),
                                 ),
                                 if (state.selectedFilters.isNotEmpty ||
-                                    (state.selectedGroupBy?.isNotEmpty ??
-                                        false)) ...[
+                                    (state.selectedGroupBy.isNotEmpty)) ...[
                                   const SizedBox(height: 8),
                                   tr(
                                     'Try adjusting your filter',
@@ -961,33 +394,10 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
                                         ClearAllPendingFiltersAndGroupBy(),
                                       );
                                     },
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: isDark
-                                          ? Colors.white
-                                          : AppStyle.primaryColor,
-                                      side: BorderSide(
-                                        color: isDark
-                                            ? Colors.grey[600]!
-                                            : AppStyle.primaryColor.withOpacity(
-                                                0.3,
-                                              ),
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 20,
-                                        vertical: 12,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                    ),
+                                    style: MoboOutlinedStyle.button,
                                     child: tr(
                                       'Clear All Filters',
-                                      style: TextStyle(
-                                        color: isDark
-                                            ? Colors.white
-                                            : AppStyle.primaryColor,
-                                        fontWeight: FontWeight.w400,
-                                      ),
+                                      style: MoboOutlinedStyle.label,
                                     ),
                                   ),
                                 ],
@@ -1001,7 +411,9 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
               if (state.isPageLoading)
                 Center(
                   child: LoadingAnimationWidget.staggeredDotsWave(
-                    color: AppStyle.primaryColor,
+                    color: Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white
+                        : AppStyle.primaryColor,
                     size: 50,
                   ),
                 ),
@@ -1077,7 +489,7 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
               ),
             ),
             if (state.selectedFilters.isNotEmpty ||
-                (state.selectedGroupBy?.isNotEmpty ?? false)) ...[
+                (state.selectedGroupBy.isNotEmpty)) ...[
               const SizedBox(height: 8),
               tr(
                 'Try adjusting your filter',
@@ -1094,30 +506,8 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
                     ClearAllPendingFiltersAndGroupBy(),
                   );
                 },
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: isDark
-                      ? Colors.white
-                      : AppStyle.primaryColor,
-                  side: BorderSide(
-                    color: isDark
-                        ? Colors.grey[600]!
-                        : AppStyle.primaryColor.withOpacity(0.3),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                child: tr(
-                  'Clear All Filters',
-                  style: TextStyle(
-                    color: isDark ? Colors.white : AppStyle.primaryColor,
-                    fontWeight: FontWeight.w400,
-                  ),
-                ),
+                style: MoboOutlinedStyle.button,
+                child: tr('Clear All Filters', style: MoboOutlinedStyle.label),
               ),
             ],
           ],
@@ -1157,50 +547,58 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
               ],
             ),
             margin: const EdgeInsets.only(bottom: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                InkWell(
-                  onTap: () {
-                    final newMap = Map<String, bool>.from(state.groupExpanded);
-                    newMap[groupName] = !expanded;
-                    context.read<PendingLeaveBloc>().emit(
-                      state.copyWith(groupExpanded: newMap),
-                    );
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            groupName,
-                            style: TextStyle(
-                              color: isDark ? Colors.white : Colors.black,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Material(
+                color: Colors.transparent,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkWell(
+                      onTap: () {
+                        final newMap = Map<String, bool>.from(
+                          state.groupExpanded,
+                        );
+                        newMap[groupName] = !expanded;
+                        context.read<PendingLeaveBloc>().emit(
+                          state.copyWith(groupExpanded: newMap),
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                groupName,
+                                style: TextStyle(
+                                  color: isDark ? Colors.white : Colors.black,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
                             ),
-                          ),
+                            Icon(
+                              expanded
+                                  ? Icons.keyboard_arrow_up
+                                  : Icons.keyboard_arrow_down,
+                              color: isDark ? Colors.white70 : Colors.black87,
+                            ),
+                          ],
                         ),
-                        Icon(
-                          expanded
-                              ? Icons.keyboard_arrow_up
-                              : Icons.keyboard_arrow_down,
-                          color: isDark ? Colors.white70 : Colors.black87,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                    if (expanded)
+                      ...leaves.map(
+                        (leave) => Padding(
+                          padding: const EdgeInsets.all(8.0),
+                          child: _leaveCard(leave, isDark),
+                        ),
+                      ),
+                  ],
                 ),
-                if (expanded)
-                  ...leaves.map(
-                    (leave) => Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: _leaveCard(leave, isDark),
-                    ),
-                  ),
-              ],
+              ),
             ),
           );
         },
@@ -1290,7 +688,7 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
                   style: TextStyle(
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
-                    color: isDark ? Colors.white : AppStyle.primaryColor,
+                    color: AppStyle.primaryColor,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -1343,9 +741,7 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
                             ApproveLeave(leave['id']),
                           ),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: isDark
-                                ? Colors.white
-                                : AppStyle.primaryColor,
+                            backgroundColor: AppStyle.primaryColor,
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
@@ -1359,7 +755,7 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
                             "Approve",
                             style: TextStyle(
                               fontWeight: FontWeight.w500,
-                              color: isDark ? Colors.black : Colors.white,
+                              color: Colors.white,
                             ),
                           ),
                         ),
@@ -1369,9 +765,7 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
                             ValidateLeave(leave['id']),
                           ),
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: isDark
-                                ? Colors.white
-                                : AppStyle.primaryColor,
+                            backgroundColor: AppStyle.primaryColor,
                             foregroundColor: Colors.white,
                             padding: const EdgeInsets.symmetric(
                               horizontal: 12,
@@ -1385,7 +779,7 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
                             "Validate",
                             style: TextStyle(
                               fontWeight: FontWeight.w500,
-                              color: isDark ? Colors.black : Colors.white,
+                              color: Colors.white,
                             ),
                           ),
                         ),
@@ -1397,14 +791,8 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
                                 .read<PendingLeaveBloc>()
                                 .add(RejectLeave(leave['id'])),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: isDark
-                                  ? Colors.white
-                                  : AppStyle.primaryColor,
-                              side: BorderSide(
-                                color: isDark
-                                    ? Colors.white
-                                    : AppStyle.primaryColor,
-                              ),
+                              foregroundColor: AppStyle.primaryColor,
+                              side: BorderSide(color: AppStyle.primaryColor),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                                 vertical: 8,
@@ -1417,9 +805,7 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
                               "Refuse",
                               style: TextStyle(
                                 fontWeight: FontWeight.w500,
-                                color: isDark
-                                    ? Colors.white
-                                    : AppStyle.primaryColor,
+                                color: AppStyle.primaryColor,
                               ),
                             ),
                           ),
@@ -1430,13 +816,8 @@ class _PendingLeaveViewState extends State<PendingLeaveView> {
             ),
           ),
         ),
-        if (isLoading)
-          Center(
-            child: LoadingAnimationWidget.threeArchedCircle(
-              color: isDark ? Colors.white : AppStyle.primaryColor,
-              size: 40,
-            ),
-          ),
+        // No visual loader; just block repeat taps while the action runs.
+        if (isLoading) const Positioned.fill(child: AbsorbPointer()),
       ],
     );
   }
