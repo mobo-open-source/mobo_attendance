@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:bloc_test/bloc_test.dart';
 import 'package:mobo_attendance/CommonWidgets/core/company/services/company_session_service.dart';
@@ -25,6 +26,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
     mockCompanySessionService = MockCompanySessionService();
     mockCommonStorageService = MockCommonStorageService();
   });

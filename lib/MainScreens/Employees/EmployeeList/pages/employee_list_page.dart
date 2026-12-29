@@ -1,9 +1,10 @@
+import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_outlined_style.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:hugeicons/hugeicons.dart';
-import 'package:loading_animation_widget/loading_animation_widget.dart';
 import 'package:lottie/lottie.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
@@ -12,10 +13,11 @@ import '../../../../CommonWidgets/core/company/infrastructure/company_refresh_bu
 import '../../../../CommonWidgets/core/company/providers/company_provider.dart';
 import '../../../../CommonWidgets/core/language/translate_widget.dart';
 import '../../../../CommonWidgets/core/providers/language_provider.dart';
-import '../../../../CommonWidgets/core/providers/motion_provider.dart';
 import '../../../../CommonWidgets/globals.dart';
+import '../../../../CommonWidgets/shared/widgets/custom_search_textfield.dart';
 import '../../../../CommonWidgets/shared/widgets/snackbar.dart';
 import '../../../AppBars/infrastructure/profile_refresh_bus.dart';
+import '../../../../CommonWidgets/shared/widgets/mobo_filter_sheet.dart';
 import '../../EmployeeCreate/pages/employee_create_page.dart';
 import '../../EmployeeForm/Form/pages/employee_form_page.dart';
 import '../bloc/employee_list_bloc.dart';
@@ -136,7 +138,6 @@ class EmployeeListView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final motionProvider = Provider.of<MotionProvider>(context, listen: false);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final translationService = context.watch<LanguageProvider>();
     final locale = translationService.currentCode;
@@ -147,7 +148,20 @@ class EmployeeListView extends StatelessWidget {
           CustomSnackbar.showError(context, state.errorMessage!);
         }
         if (state.warningMessage != null) {
-          CustomSnackbar.showWarning(context, state.warningMessage!);
+          final bloc = context.read<EmployeeListBloc>();
+          final blockedId = bloc.blockedDeleteEmployeeId;
+          if (blockedId != null) {
+            bloc.blockedDeleteEmployeeId = null;
+            _offerArchive(
+              context,
+              bloc,
+              blockedId,
+              state.warningMessage!,
+              isDark,
+            );
+          } else {
+            CustomSnackbar.showWarning(context, state.warningMessage!);
+          }
         }
       },
       builder: (context, state) {
@@ -155,12 +169,16 @@ class EmployeeListView extends StatelessWidget {
         final isPreFiltered = state.preFilteredEmployeeIds != null;
 
         return Scaffold(
-          backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+          backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
           // AppBar only shown when coming from filtered view
           appBar: isPreFiltered
               ? AppBar(
-                  backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+                  backgroundColor: isDark
+                      ? AppStyle.darkScaffold
+                      : Colors.grey[50],
                   elevation: 0,
+                  scrolledUnderElevation: 0,
+                  surfaceTintColor: Colors.transparent,
                   leading: IconButton(
                     icon: Icon(
                       HugeIcons.strokeRoundedArrowLeft01,
@@ -181,12 +199,12 @@ class EmployeeListView extends StatelessWidget {
           body: Stack(
             children: [
               RefreshIndicator(
-                color: isDark ? Colors.white : AppStyle.primaryColor,
+                color: AppStyle.primaryColor,
                 onRefresh: () async {
                   final bloc = context.read<EmployeeListBloc>();
                   final currentState = bloc.state;
 
-                  if (currentState.catchError) {
+                  if (currentState.catchError || currentState.permissionError) {
                     await context.read<CompanyProvider>().initialize();
                     ProfileRefreshBus.notifyProfileRefresh();
                     CompanyRefreshBus.notify();
@@ -210,95 +228,29 @@ class EmployeeListView extends StatelessWidget {
                         right: 16.0,
                         bottom: 16.0,
                       ),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          boxShadow: [
-                            BoxShadow(
-                              color: Color(0xFF000000).withOpacity(0.05),
-                              offset: Offset(0, 6),
-                              blurRadius: 16,
-                              spreadRadius: 2,
-                            ),
-                          ],
+                      child: CustomSearchTextField(
+                        text: state.searchQuery,
+                        hintText:
+                            translationService.getCached('Search by name') ??
+                            'Search by name',
+                        filterTooltip: translationService.getCached(
+                          'Filter & Group By',
                         ),
-                        child: TextField(
-                          style: TextStyle(
-                            color: isDark ? Colors.white : Color(0xff1E1E1E),
-                            fontWeight: FontWeight.w400,
-                            fontStyle: FontStyle.normal,
-                            fontSize: 15,
-                            height: 1.0,
-                            letterSpacing: 0.0,
-                          ),
-                          onChanged: (value) {
-                            bloc.add(
-                              FetchEmployees(
-                                page: 0,
-                                searchQuery: value,
-                                isUserPagination: true,
-                              ),
-                            );
-                          },
-                          decoration: InputDecoration(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
+                        onFilterTap: () => _openFilterGroupBySheet(context),
+                        onChanged: (value) {
+                          bloc.add(
+                            FetchEmployees(
+                              page: 0,
+                              searchQuery: value,
+                              isUserPagination: true,
                             ),
-                            isDense: true,
-                            alignLabelWithHint: true,
-                            hintText:
-                                translationService.getCached(
-                                  'Search by name',
-                                ) ??
-                                'Search by name',
-                            hintStyle: TextStyle(
-                              color: isDark ? Colors.white : Color(0xff1E1E1E),
-                              fontWeight: FontWeight.w400,
-                              fontStyle: FontStyle.normal,
-                              fontSize: 15,
-                              height: 1.0,
-                              letterSpacing: 0.0,
-                            ),
-                            prefixIcon: IconButton(
-                              icon: Icon(
-                                HugeIcons.strokeRoundedFilterHorizontal,
-                                color: isDark
-                                    ? Colors.grey[400]
-                                    : Colors.grey[600],
-                                size: 18,
-                              ),
-                              tooltip: translationService.getCached(
-                                'Filter & Group By',
-                              ),
-                              splashRadius: 20,
-                              padding: EdgeInsets.zero,
-                              constraints: BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
-                              ),
-                              onPressed: () => _openFilterGroupBySheet(context),
-                            ),
-                            filled: true,
-                            fillColor: isDark ? Colors.grey[850] : Colors.white,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
-                            focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(
-                                color: isDark
-                                    ? Colors.white
-                                    : AppStyle.primaryColor,
-                              ),
-                            ),
-                          ),
-                        ),
+                          );
+                        },
                       ),
                     ),
 
                     // Filter/Group chips + pagination controls
-                    if (!state.catchError)
+                    if (!state.catchError && !state.permissionError)
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         child: ConstrainedBox(
@@ -371,15 +323,15 @@ class EmployeeListView extends StatelessWidget {
                                         if (hasFilters)
                                           Container(
                                             padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 4,
+                                              horizontal: 10,
+                                              vertical: 3,
                                             ),
                                             decoration: BoxDecoration(
                                               color: isDark
-                                                  ? Colors.white70
+                                                  ? Colors.white
                                                   : Colors.black,
                                               borderRadius:
-                                                  BorderRadius.circular(12),
+                                                  BorderRadius.circular(15),
                                             ),
                                             child: Row(
                                               mainAxisSize: MainAxisSize.min,
@@ -391,22 +343,20 @@ class EmployeeListView extends StatelessWidget {
                                                     locale,
                                                   ),
                                                   style: TextStyle(
-                                                    fontSize: 12,
+                                                    fontSize: 14,
                                                     color: isDark
                                                         ? Colors.black
                                                         : Colors.white,
-                                                    fontWeight: FontWeight.w500,
                                                   ),
                                                 ),
                                                 const SizedBox(width: 4),
                                                 tr(
                                                   "Active",
                                                   style: TextStyle(
-                                                    fontSize: 12,
+                                                    fontSize: 14,
                                                     color: isDark
                                                         ? Colors.black
                                                         : Colors.white,
-                                                    fontWeight: FontWeight.w500,
                                                   ),
                                                 ),
                                               ],
@@ -605,8 +555,13 @@ class EmployeeListView extends StatelessWidget {
 
                     // Main content area
                     Expanded(
-                      child: state.isLoading
+                      child:
+                          (state.isLoading ||
+                              state.pageLoading ||
+                              state.filterLoading)
                           ? _buildShimmerList(isDark)
+                          : state.permissionError
+                          ? _buildPermissionErrorState(isDark, context)
                           : state.catchError
                           ? _buildErrorState(isDark, context)
                           : state.connectionError
@@ -623,15 +578,6 @@ class EmployeeListView extends StatelessWidget {
                   ],
                 ),
               ),
-
-              // Overlay loading during page/filter changes
-              if (state.pageLoading || state.filterLoading)
-                Center(
-                  child: LoadingAnimationWidget.staggeredDotsWave(
-                    color: AppStyle.primaryColor,
-                    size: 50,
-                  ),
-                ),
             ],
           ),
 
@@ -643,14 +589,11 @@ class EmployeeListView extends StatelessWidget {
                       context,
                       PageRouteBuilder(
                         pageBuilder: (_, __, ___) => EmployeeCreatePage(),
-                        transitionDuration: motionProvider.reduceMotion
-                            ? Duration.zero
-                            : const Duration(milliseconds: 300),
-                        reverseTransitionDuration: motionProvider.reduceMotion
-                            ? Duration.zero
-                            : const Duration(milliseconds: 300),
+                        transitionDuration: const Duration(milliseconds: 300),
+                        reverseTransitionDuration: const Duration(
+                          milliseconds: 300,
+                        ),
                         transitionsBuilder: (_, animation, _, child) {
-                          if (motionProvider.reduceMotion) return child;
                           return FadeTransition(
                             opacity: animation,
                             child: child,
@@ -659,13 +602,11 @@ class EmployeeListView extends StatelessWidget {
                       ),
                     ).then((_) => bloc.add(ReloadEmployeeList()));
                   },
-                  backgroundColor: isDark
-                      ? Colors.white
-                      : AppStyle.primaryColor,
+                  backgroundColor: AppStyle.primaryColor,
                   child: Icon(
                     HugeIcons.strokeRoundedAdd01,
                     size: 25,
-                    color: isDark ? Colors.black : Colors.white,
+                    color: Colors.white,
                   ),
                   tooltip: translationService.getCached('Add Employee'),
                 )
@@ -724,31 +665,12 @@ class EmployeeListView extends StatelessWidget {
       isDark: isDark,
       button: hasFilters
           ? OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: isDark ? Colors.white : AppStyle.primaryColor,
-                side: BorderSide(
-                  color: isDark
-                      ? Colors.grey[600]!
-                      : AppStyle.primaryColor.withOpacity(0.3),
-                ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
+              // Same as the Helpdesk app's EmptyLottie "Clear All Filters".
+              style: MoboOutlinedStyle.button,
               onPressed: () {
                 context.read<EmployeeListBloc>().add(ClearFilters());
               },
-              child: tr(
-                'Clear All Filters',
-                style: TextStyle(
-                  color: isDark ? Colors.white : AppStyle.primaryColor,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
+              child: tr('Clear All Filters', style: MoboOutlinedStyle.label),
             )
           : null,
     );
@@ -779,16 +701,24 @@ class EmployeeListView extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : const Color(0xFF1A1A1A),
+                      color: lottie.contains('Error')
+                          ? AppStyle.primaryColor
+                          : (isDark ? Colors.white : const Color(0xFF1A1A1A)),
                     ),
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 6),
-                    tr(
-                      subtitle,
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: isDark ? Colors.white60 : Colors.black54,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: tr(
+                        subtitle,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: lottie.contains('Error')
+                              ? AppStyle.primaryColor.withOpacity(0.8)
+                              : (isDark ? Colors.white60 : Colors.black54),
+                        ),
                       ),
                     ),
                   ],
@@ -802,21 +732,19 @@ class EmployeeListView extends StatelessWidget {
     );
   }
 
-  /// Error state with retry button
-  Widget _buildErrorState(bool isDark, BuildContext context) {
+  /// Shown when the account lacks employee/HR access rights in Odoo
+  /// (e.g. a newly created user not yet assigned the "Officer"/"User" role).
+  Widget _buildPermissionErrorState(bool isDark, BuildContext context) {
     return _buildCenteredLottie(
       lottie: 'assets/Error_404.json',
-      title: 'Something went wrong',
-      subtitle: 'Pull to refresh or tap retry',
+      title: 'Access Restricted',
+      subtitle:
+          'Your account does not have employee access permissions yet. Please contact your administrator to assign the required user role.',
       isDark: isDark,
       button: OutlinedButton(
         style: OutlinedButton.styleFrom(
-          foregroundColor: isDark ? Colors.white : AppStyle.primaryColor,
-          side: BorderSide(
-            color: isDark
-                ? Colors.grey[600]!
-                : AppStyle.primaryColor.withOpacity(0.3),
-          ),
+          foregroundColor: AppStyle.primaryColor,
+          side: BorderSide(color: AppStyle.primaryColor.withOpacity(0.5)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
@@ -828,7 +756,37 @@ class EmployeeListView extends StatelessWidget {
         child: tr(
           'Retry',
           style: TextStyle(
-            color: isDark ? Colors.white : AppStyle.primaryColor,
+            color: AppStyle.primaryColor,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Error state with retry button
+  Widget _buildErrorState(bool isDark, BuildContext context) {
+    return _buildCenteredLottie(
+      lottie: 'assets/Error_404.json',
+      title: 'Something went wrong',
+      subtitle: 'Pull to refresh or tap retry',
+      isDark: isDark,
+      button: OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppStyle.primaryColor,
+          side: BorderSide(color: AppStyle.primaryColor.withOpacity(0.5)),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        onPressed: () async {
+          await context.read<CompanyProvider>().initialize();
+          ProfileRefreshBus.notifyProfileRefresh();
+          CompanyRefreshBus.notify();
+        },
+        child: tr(
+          'Retry',
+          style: TextStyle(
+            color: AppStyle.primaryColor,
             fontWeight: FontWeight.w400,
           ),
         ),
@@ -845,12 +803,8 @@ class EmployeeListView extends StatelessWidget {
       isDark: isDark,
       button: OutlinedButton(
         style: OutlinedButton.styleFrom(
-          foregroundColor: isDark ? Colors.white : AppStyle.primaryColor,
-          side: BorderSide(
-            color: isDark
-                ? Colors.grey[600]!
-                : AppStyle.primaryColor.withOpacity(0.3),
-          ),
+          foregroundColor: AppStyle.primaryColor,
+          side: BorderSide(color: AppStyle.primaryColor.withOpacity(0.5)),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         ),
@@ -862,7 +816,7 @@ class EmployeeListView extends StatelessWidget {
         child: tr(
           'Retry',
           style: TextStyle(
-            color: isDark ? Colors.white : AppStyle.primaryColor,
+            color: AppStyle.primaryColor,
             fontWeight: FontWeight.w400,
           ),
         ),
@@ -893,99 +847,123 @@ class EmployeeListView extends StatelessWidget {
               group["employees"] as List<Map<String, dynamic>>;
           final isExpanded = state.groupExpanded[groupName] ?? true;
 
+          // One card per group, header and employees alike — laid out like
+          // the events app's ExpandableGroupList: a header (name over count,
+          // chevron), a hairline, then the employee cards inset 16 from the
+          // group's edges with 16 above the first and a little below the last.
           return Container(
+            margin: const EdgeInsets.only(bottom: 12),
             decoration: BoxDecoration(
-              color: isDark ? Colors.grey[900] : Colors.white,
+              color: isDark ? Colors.grey[850] : Colors.white,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withOpacity(0.08)
-                    : Colors.black.withOpacity(0.06),
-              ),
               boxShadow: [
-                if (!isDark)
-                  BoxShadow(
-                    blurRadius: 16,
-                    spreadRadius: 2,
-                    offset: const Offset(0, 6),
-                    color: Colors.black.withOpacity(0.08),
-                  ),
+                BoxShadow(
+                  blurRadius: 16,
+                  spreadRadius: 2,
+                  offset: const Offset(0, 6),
+                  color: Colors.black.withOpacity(0.08),
+                ),
               ],
             ),
-            margin: const EdgeInsets.only(bottom: 8),
-            child: Column(
-              children: [
-                InkWell(
-                  onTap: () => bloc.add(ToggleGroupExpanded(groupName)),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                groupName,
-                                style: TextStyle(
-                                  color: isDark ? Colors.white : Colors.black,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${groupEmployees.length} employee${groupEmployees.length != 1 ? 's' : ''}',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: isDark
-                                      ? Colors.grey[400]
-                                      : Colors.grey[600],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        Icon(
-                          isExpanded
-                              ? Icons.keyboard_arrow_up
-                              : Icons.keyboard_arrow_down,
-                          color: isDark ? Colors.white70 : Colors.black87,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (isExpanded)
-                  ...groupEmployees.map(
-                    (emp) => InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => EmployeeFormPage(
-                              employeeId: emp['id'],
-                              employeeName: emp['name'],
-                              preAppliedEmployeeIds:
-                                  state.preFilteredEmployeeIds,
-                              preAppliedFilterName: state.currentFilterTitle,
-                            ),
-                          ),
-                        );
-                      },
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Material(
+                color: Colors.transparent,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    InkWell(
+                      onTap: () => bloc.add(ToggleGroupExpanded(groupName)),
+                      splashColor: Colors.transparent,
+                      highlightColor: Colors.transparent,
                       child: Padding(
-                        padding: const EdgeInsets.all(8.0),
-                        child: _employeeCard(
-                          context,
-                          emp,
-                          state.accessForAction,
-                          bloc,
-                          isDark,
+                        padding: const EdgeInsets.all(16),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    groupName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: isDark
+                                          ? Colors.white
+                                          : Colors.black,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${groupEmployees.length} employee${groupEmployees.length != 1 ? 's' : ''}',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      color: isDark
+                                          ? Colors.grey[400]
+                                          : Colors.grey[600],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            AnimatedRotation(
+                              turns: isExpanded ? 0.5 : 0,
+                              duration: const Duration(milliseconds: 250),
+                              curve: Curves.easeInOut,
+                              child: Icon(
+                                Icons.keyboard_arrow_down,
+                                color: isDark ? Colors.white70 : Colors.black87,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ),
-              ],
+                    if (isExpanded) ...[
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: isDark ? Colors.grey[700] : Colors.grey[200],
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                        child: Column(
+                          children: [
+                            for (final emp in groupEmployees)
+                              InkWell(
+                                onTap: () {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => EmployeeFormPage(
+                                        employeeId: emp['id'],
+                                        employeeName: emp['name'],
+                                        preAppliedEmployeeIds:
+                                            state.preFilteredEmployeeIds,
+                                        preAppliedFilterName:
+                                            state.currentFilterTitle,
+                                      ),
+                                    ),
+                                  );
+                                },
+                                child: _employeeCard(
+                                  context,
+                                  emp,
+                                  state.accessForAction,
+                                  bloc,
+                                  isDark,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
           );
         },
@@ -1033,6 +1011,7 @@ class EmployeeListView extends StatelessWidget {
     EmployeeListBloc bloc,
     bool isDark,
   ) {
+    final isArchivedView = bloc.state.selectedFilters.contains("archived");
     final name = emp["name"] ?? "Unknown";
     final job = (emp["job_id"] is List && emp["job_id"].length > 1)
         ? emp["job_id"][1]
@@ -1051,7 +1030,11 @@ class EmployeeListView extends StatelessWidget {
         (emp["work_email"] is String && emp["work_email"].toString().isNotEmpty)
         ? emp["work_email"]
         : null;
-    final imageUrl = emp["image_1920"] is String ? emp["image_1920"] : null;
+    final imageUrl = emp["image_128"] is String
+        ? emp["image_128"]
+        : (emp["image_1920"] is String
+              ? emp["image_1920"]
+              : (emp["avatar_128"] is String ? emp["avatar_128"] : null));
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -1089,6 +1072,7 @@ class EmployeeListView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: Column(
@@ -1099,9 +1083,7 @@ class EmployeeListView extends StatelessWidget {
                               style: TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 14,
-                                color: isDark
-                                    ? Colors.white
-                                    : AppStyle.primaryColor,
+                                color: AppStyle.primaryColor,
                               ),
                             ),
                             const SizedBox(height: 5),
@@ -1120,91 +1102,123 @@ class EmployeeListView extends StatelessWidget {
                         ),
                       ),
                       if (accessForAction)
-                        PopupMenuButton<String>(
-                          position: PopupMenuPosition.under,
-                          icon: Icon(
-                            Icons.more_vert,
-                            color: isDark ? Colors.grey[400] : Colors.grey[600],
-                            size: 20,
-                          ),
-                          color: isDark ? Colors.grey[900] : Colors.white,
-                          elevation: 8,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          onSelected: (value) async {
-                            if (value == 'archive') {
-                              _showLoader(context, 'Archiving employee...');
-                              bloc.add(ArchiveEmployee(emp['id']));
-                              Navigator.pop(context);
-                              if (bloc.state.errorMessage == null &&
-                                  bloc.state.warningMessage == null) {
-                                CustomSnackbar.showSuccess(
+                        // Fixed to the name's line height (as the helpdesk app's
+                        // CustomListTile does) so the dots sit level with the
+                        // name instead of centred in a 48px touch target.
+                        SizedBox(
+                          width: 48,
+                          height: 18,
+                          child: PopupMenuButton<String>(
+                            padding: EdgeInsets.zero,
+                            position: PopupMenuPosition.under,
+                            icon: Icon(
+                              Icons.more_vert,
+                              color: isDark
+                                  ? Colors.grey[400]
+                                  : Colors.grey[600],
+                              size: 20,
+                            ),
+                            color: isDark ? Colors.grey[900] : Colors.white,
+                            elevation: 8,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            onSelected: (value) async {
+                              if (value == 'unarchive') {
+                                _showLoader(context, 'Restoring employee...');
+                                bloc.add(UnarchiveEmployee(emp['id']));
+                                Navigator.pop(context);
+                                if (bloc.state.errorMessage == null &&
+                                    bloc.state.warningMessage == null) {
+                                  CustomSnackbar.showSuccess(
+                                    context,
+                                    'Employee unarchived successfully',
+                                  );
+                                }
+                              } else if (value == 'archive') {
+                                _showLoader(context, 'Archiving employee...');
+                                bloc.add(ArchiveEmployee(emp['id']));
+                                Navigator.pop(context);
+                                if (bloc.state.errorMessage == null &&
+                                    bloc.state.warningMessage == null) {
+                                  CustomSnackbar.showSuccess(
+                                    context,
+                                    'Employee archived successfully',
+                                  );
+                                }
+                              } else if (value == 'delete') {
+                                final confirmed = await _confirmDelete(
                                   context,
-                                  'Employee archived successfully',
+                                  emp['name']?.toString() ?? '',
+                                  isDark,
                                 );
+                                if (confirmed != true || !context.mounted)
+                                  return;
+                                _showLoader(context, 'Deleting employee...');
+                                bloc.add(DeleteEmployee(emp['id']));
+                                Navigator.pop(context);
+                                if (bloc.state.errorMessage == null &&
+                                    bloc.state.warningMessage == null) {
+                                  CustomSnackbar.showSuccess(
+                                    context,
+                                    'Employee deleted successfully',
+                                  );
+                                }
                               }
-                            } else if (value == 'delete') {
-                              _showLoader(context, 'Deleting employee...');
-                              bloc.add(DeleteEmployee(emp['id']));
-                              Navigator.pop(context);
-                              if (bloc.state.errorMessage == null &&
-                                  bloc.state.warningMessage == null) {
-                                CustomSnackbar.showSuccess(
-                                  context,
-                                  'Employee deleted successfully',
-                                );
-                              }
-                            }
-                          },
-                          itemBuilder: (_) => [
-                            PopupMenuItem(
-                              value: 'archive',
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    HugeIcons.strokeRoundedArchive03,
-                                    color: isDark
-                                        ? Colors.grey[300]
-                                        : Colors.grey[800],
-                                    size: 20,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  tr(
-                                    'Archive Employee',
-                                    style: TextStyle(
+                            },
+                            itemBuilder: (_) => [
+                              PopupMenuItem(
+                                value: isArchivedView ? 'unarchive' : 'archive',
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      isArchivedView
+                                          ? HugeIcons.strokeRoundedUnarchive03
+                                          : HugeIcons.strokeRoundedArchive03,
                                       color: isDark
-                                          ? Colors.white
-                                          : Colors.black87,
-                                      fontWeight: FontWeight.w500,
-                                      fontSize: 15,
+                                          ? Colors.grey[300]
+                                          : Colors.grey[800],
+                                      size: 20,
                                     ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            PopupMenuItem(
-                              value: 'delete',
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    HugeIcons.strokeRoundedDelete02,
-                                    color: Colors.red[400],
-                                    size: 20,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  tr(
-                                    'Delete Employee',
-                                    style: TextStyle(
-                                      color: Colors.red[400]!,
-                                      fontWeight: FontWeight.w500,
-                                      fontSize: 15,
+                                    const SizedBox(width: 12),
+                                    tr(
+                                      isArchivedView
+                                          ? 'Unarchive Employee'
+                                          : 'Archive Employee',
+                                      style: TextStyle(
+                                        color: isDark
+                                            ? Colors.white
+                                            : Colors.black87,
+                                        fontWeight: FontWeight.w500,
+                                        fontSize: 15,
+                                      ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Row(
+                                  children: [
+                                    const HugeIcon(
+                                      icon: HugeIcons.strokeRoundedDelete02,
+                                      color: Color(0xFFEF4444),
+                                      size: 20,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    tr(
+                                      'Delete Employee',
+                                      style: TextStyle(
+                                        color: Colors.red[400]!,
+                                        fontWeight: FontWeight.w500,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                     ],
                   ),
@@ -1250,6 +1264,17 @@ class EmployeeListView extends StatelessWidget {
       try {
         final base64String = img.contains(",") ? img.split(",").last : img;
         final bytes = base64Decode(base64String);
+        // Odoo's generated avatars (no photo set) are SVG, not raster.
+        if (bytes.length > 4 &&
+            String.fromCharCodes(bytes.take(256)).contains('<svg')) {
+          return SvgPicture.memory(
+            bytes,
+            height: 55,
+            width: 55,
+            fit: BoxFit.cover,
+            placeholderBuilder: (_) => _placeholder(name),
+          );
+        }
         return Image.memory(
           bytes,
           height: 55,
@@ -1295,6 +1320,239 @@ class EmployeeListView extends StatelessWidget {
               ),
             )
           : const Icon(Icons.person, size: 30, color: AppStyle.primaryColor),
+    );
+  }
+
+  /// Shown when an employee can't be deleted because other records reference
+  /// them: explains why and offers to archive the employee instead.
+  void _offerArchive(
+    BuildContext context,
+    EmployeeListBloc bloc,
+    int employeeId,
+    String message,
+    bool isDark,
+  ) {
+    const accent = AppStyle.primaryColor;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: accent.withOpacity(0.08),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    HugeIcons.strokeRoundedArchive03,
+                    size: 26,
+                    color: accent,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              tr(
+                'Cannot Delete Employee',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : Colors.black87,
+                ),
+              ),
+              const SizedBox(height: 8),
+              tr(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.35,
+                  color: isDark ? Colors.grey[300] : Colors.grey[700],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: accent,
+                        minimumSize: const Size(0, 48),
+                        side: const BorderSide(color: accent, width: 1.5),
+                        shape: shape,
+                      ),
+                      child: tr(
+                        'Cancel',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        bloc.add(ArchiveEmployee(employeeId));
+                        CustomSnackbar.showSuccess(
+                          context,
+                          'Employee archived successfully',
+                        );
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: accent,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 48),
+                        shape: shape,
+                      ),
+                      child: tr(
+                        'Archive',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Warning dialog shown before an employee is permanently deleted.
+  /// Styled like the Mobo `CommonDialog`: centred tinted icon, centred title
+  /// and message, outlined Cancel on the left and filled action on the right.
+  Future<bool?> _confirmDelete(BuildContext context, String name, bool isDark) {
+    const accent = AppStyle.primaryColor;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
+
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: accent.withOpacity(0.08),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    HugeIcons.strokeRoundedAlert02,
+                    size: 26,
+                    color: accent,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              tr(
+                'Delete Employee?',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: isDark ? Colors.white : Colors.black87,
+                ),
+              ),
+              if (name.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  name,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              tr(
+                'This will permanently delete the employee and cannot be '
+                'undone. Consider archiving instead if you may need this '
+                'record later.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.35,
+                  color: isDark ? Colors.grey[300] : Colors.grey[700],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.of(ctx).pop(false),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: accent,
+                        minimumSize: const Size(0, 48),
+                        side: const BorderSide(color: accent, width: 1.5),
+                        shape: shape,
+                      ),
+                      child: tr(
+                        'Cancel',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: accent,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        minimumSize: const Size(0, 48),
+                        shape: shape,
+                      ),
+                      child: tr(
+                        'Delete',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1364,373 +1622,43 @@ class EmployeeListView extends StatelessWidget {
       "Day": "day",
     };
 
-    showModalBottomSheet(
+    final groupMap = currentState.accessForAction
+        ? groupTechnicalNamesForManagers
+        : groupTechnicalNamesForEmployee;
+
+    showMoboFilterSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          final isDark = Theme.of(context).brightness == Brightness.dark;
-          final groupMap = currentState.accessForAction
-              ? groupTechnicalNamesForManagers
-              : groupTechnicalNamesForEmployee;
-
-          return Container(
-            height: MediaQuery.of(context).size.height * 0.8,
-            decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF232323) : Colors.white,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(16),
-              ),
-            ),
-            child: DefaultTabController(
-              length: 2,
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 16,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: tr(
-                            'Filter & Group By',
-                            style: TextStyle(
-                              color: isDark ? Colors.white : Colors.black87,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () => Navigator.of(context).pop(),
-                          icon: Icon(
-                            Icons.close,
-                            color: isDark ? Colors.white : Colors.black54,
-                          ),
-                          splashRadius: 20,
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.grey[800] : Colors.grey[100],
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: TabBar(
-                      indicator: BoxDecoration(
-                        color: isDark
-                            ? Color(0xFF2A2A2A)
-                            : AppStyle.primaryColor,
-                        borderRadius: BorderRadius.circular(10),
-                        boxShadow: [
-                          BoxShadow(
-                            color: isDark
-                                ? Color(0xFF2A2A2A).withOpacity(0.3)
-                                : AppStyle.primaryColor.withOpacity(0.3),
-                            blurRadius: 8,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      indicatorPadding: const EdgeInsets.all(4),
-                      indicatorSize: TabBarIndicatorSize.tab,
-                      dividerColor: Colors.transparent,
-                      labelColor: Colors.white,
-                      unselectedLabelColor: isDark
-                          ? Colors.grey[400]
-                          : Colors.grey[600],
-                      labelStyle: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                      unselectedLabelStyle: TextStyle(
-                        fontWeight: FontWeight.w500,
-                        fontSize: 14,
-                      ),
-                      tabs: [
-                        Tab(
-                          height: 48,
-                          text:
-                              translationService.getCached('Filter') ??
-                              "Filter",
-                        ),
-                        Tab(
-                          height: 48,
-                          text:
-                              translationService.getCached('Group By') ??
-                              "Group By",
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  Expanded(
-                    child: TabBarView(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: filterTechnicalNames.keys.map((label) {
-                              final tech = filterTechnicalNames[label]!;
-                              final selected = tempFilters.contains(tech);
-
-                              return FilterChip(
-                                label: tr(
-                                  label,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: selected
-                                        ? Colors.white
-                                        : (isDark
-                                              ? Colors.white70
-                                              : Colors.black87),
-                                  ),
-                                ),
-                                selected: selected,
-                                selectedColor: isDark
-                                    ? Color(0xFF131313)
-                                    : AppStyle.primaryColor,
-                                backgroundColor: isDark
-                                    ? const Color(0xFF2A2A2A)
-                                    : Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                checkmarkColor: Colors.white,
-                                onSelected: (val) {
-                                  setDialogState(() {
-                                    if (val) {
-                                      tempFilters.add(tech);
-                                    } else {
-                                      tempFilters.remove(tech);
-                                    }
-                                  });
-                                },
-                              );
-                            }).toList(),
-                          ),
-                        ),
-
-                        ListView(
-                          padding: const EdgeInsets.all(20),
-                          children: groupMap.keys.map((label) {
-                            final tech = groupMap[label]!;
-                            final isSelected = tempGroupBy == tech;
-                            final isStartDate = label == "Start Date";
-
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                GestureDetector(
-                                  onTap: () {
-                                    setDialogState(() {
-                                      tempGroupBy = tech;
-                                      if (isStartDate) {
-                                        tempStartDateUnit ??= "day";
-                                      } else {
-                                        tempStartDateUnit = null;
-                                      }
-                                    });
-                                  },
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 8,
-                                    ),
-                                    margin: const EdgeInsets.only(
-                                      bottom: 6,
-                                      left: 12,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          isSelected
-                                              ? Icons.radio_button_checked
-                                              : Icons.radio_button_unchecked,
-                                          color: isSelected
-                                              ? (isDark
-                                                    ? Colors.white
-                                                    : AppStyle.primaryColor)
-                                              : Colors.grey,
-                                          size: 22,
-                                        ),
-                                        const SizedBox(width: 12),
-                                        tr(
-                                          label,
-                                          style: TextStyle(
-                                            color: isDark
-                                                ? Colors.white70
-                                                : Colors.black87,
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                if (isStartDate && isSelected)
-                                  ...startDateUnits.keys.map((unitLabel) {
-                                    final unitTech = startDateUnits[unitLabel]!;
-                                    final unitSelected =
-                                        tempStartDateUnit == unitTech;
-
-                                    return Padding(
-                                      padding: const EdgeInsets.only(left: 40),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          InkWell(
-                                            onTap: () {
-                                              setDialogState(() {
-                                                tempStartDateUnit = unitTech;
-                                              });
-                                            },
-                                            borderRadius: BorderRadius.circular(
-                                              8,
-                                            ),
-                                            child: Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    vertical: 6,
-                                                    horizontal: 8,
-                                                  ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  Icon(
-                                                    unitSelected
-                                                        ? Icons
-                                                              .radio_button_checked
-                                                        : Icons
-                                                              .radio_button_unchecked,
-                                                    color: unitSelected
-                                                        ? (isDark
-                                                              ? Colors.white
-                                                              : AppStyle
-                                                                    .primaryColor)
-                                                        : Colors.grey,
-                                                    size: 20,
-                                                  ),
-                                                  const SizedBox(width: 6),
-                                                  tr(
-                                                    unitLabel,
-                                                    style: TextStyle(
-                                                      color: isDark
-                                                          ? Colors.white70
-                                                          : Colors.black87,
-                                                      fontSize: 14,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  }),
-                              ],
-                            );
-                          }).toList(),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Bottom action buttons
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: isDark ? Colors.grey[850] : Colors.grey[50],
-                      border: Border(
-                        top: BorderSide(
-                          color: isDark ? Colors.grey[700]! : Colors.grey[200]!,
-                        ),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () {
-                              Navigator.pop(context);
-                              bloc.add(ClearFilters());
-                            },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: isDark
-                                  ? Colors.white
-                                  : Colors.black87,
-                              side: BorderSide(
-                                color: isDark
-                                    ? Colors.grey[600]!
-                                    : Colors.grey[300]!,
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                            child: tr(
-                              'Clear All',
-                              style: TextStyle(
-                                color: isDark ? Colors.white : Colors.black,
-                                fontWeight: FontWeight.normal,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          flex: 2,
-                          child: ElevatedButton(
-                            onPressed: () {
-                              bloc.add(
-                                ApplyFiltersAndGroupBy(
-                                  filters: tempFilters,
-                                  groupBy: tempGroupBy,
-                                  startDateUnit: tempStartDateUnit,
-                                ),
-                              );
-                              Navigator.pop(context);
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: isDark
-                                  ? Colors.white
-                                  : AppStyle.primaryColor,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                            ),
-                            child: tr(
-                              'Apply',
-                              style: TextStyle(
-                                color: isDark ? Colors.black : Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+      filters: [
+        for (final e in filterTechnicalNames.entries)
+          MoboFilterOption(id: e.value, label: e.key),
+      ],
+      groupBys: [
+        for (final e in groupMap.entries)
+          MoboGroupOption(
+            id: e.value,
+            label: e.key,
+            description: 'Group by ${e.key.toLowerCase()}',
+            subOptions: e.key == "Start Date"
+                ? [
+                    for (final u in startDateUnits.entries)
+                      MoboFilterOption(id: u.value, label: u.key),
+                  ]
+                : const [],
+            defaultSubOption: e.key == "Start Date" ? "day" : null,
+          ),
+      ],
+      selectedFilterIds: tempFilters,
+      groupBy: tempGroupBy,
+      subOption: tempStartDateUnit,
+      groupByHeading: 'Group employees by',
+      onApply: (r) => bloc.add(
+        ApplyFiltersAndGroupBy(
+          filters: r.filterIds,
+          groupBy: r.groupBy,
+          startDateUnit: r.subOption,
+        ),
       ),
+      onClearAll: () => bloc.add(ClearFilters()),
     );
   }
 }

@@ -34,12 +34,13 @@ class Configuration extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider(
       // Create bloc instance with required service dependencies
-      create: (_) => ConfigurationBloc(
-        profileService: ProfileService(),
-        storageService: StorageService(),
-      )
-      // Automatically load profile when screen is first built
-        ..add(LoadProfileEvent()),
+      create: (_) =>
+          ConfigurationBloc(
+              profileService: ProfileService(),
+              storageService: StorageService(),
+            )
+            // Automatically load profile when screen is first built
+            ..add(LoadProfileEvent()),
       // Pass initial profile data + refresh callback to the view
       child: ConfigurationView(
         profileImageBytes: profileImageBytes,

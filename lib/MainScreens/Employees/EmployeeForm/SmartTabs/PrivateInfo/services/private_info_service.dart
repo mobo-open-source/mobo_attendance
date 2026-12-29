@@ -119,7 +119,7 @@ class PrivateInfoService {
           ],
         ],
         'kwargs': {
-          'fields':['id','display_name']
+          'fields': ['id', 'display_name'],
         },
       });
 
@@ -294,6 +294,13 @@ class PrivateInfoService {
       ];
     }
 
+    if (majorVersion >= 20) {
+      // Removed from hr.employee in Odoo 20
+      fields.removeWhere(
+        (f) => const {'private_car_plate', 'ssnid', 'study_school'}.contains(f),
+      );
+    }
+
     try {
       final employeeDetails = await CompanySessionManager.callKwWithCompany({
         'model': 'hr.employee',
@@ -303,7 +310,10 @@ class PrivateInfoService {
             ['id', '=', id],
           ],
         ],
-        'kwargs': {'fields': fields},
+        'kwargs': {
+          'fields': fields,
+          'context': {'active_test': false},
+        },
       });
       if (employeeDetails == null || employeeDetails.isEmpty) {
         return null;

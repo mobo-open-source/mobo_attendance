@@ -7,9 +7,6 @@ abstract class CreateAttendanceEvent {}
 /// Typically loads initial state and preserves previously loaded employees.
 class InitializeCreateAttendance extends CreateAttendanceEvent {}
 
-/// Event to fetch detailed employee information for attendance creation.
-class InitializeCreateAttendanceDetails extends CreateAttendanceEvent {}
-
 /// Event to select a specific employee for attendance.
 ///
 /// [employee] contains employee details such as `id` and `name`.

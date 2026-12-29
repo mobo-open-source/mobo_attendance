@@ -116,13 +116,15 @@ class PendingLeaveState extends Equatable {
       searchQuery: searchQuery ?? this.searchQuery,
       selectedFilters: selectedFilters ?? this.selectedFilters,
       selectedGroupBy: selectedGroupBy ?? this.selectedGroupBy,
-      selectedStartDateUnit: selectedStartDateUnit ?? this.selectedStartDateUnit,
+      selectedStartDateUnit:
+          selectedStartDateUnit ?? this.selectedStartDateUnit,
       groupExpanded: groupExpanded ?? this.groupExpanded,
       leaveLoading: leaveLoading ?? this.leaveLoading,
       errorMessage: errorMessage,
       tempSelectedFilters: tempSelectedFilters ?? this.tempSelectedFilters,
       tempSelectedGroupBy: tempSelectedGroupBy ?? this.tempSelectedGroupBy,
-      tempSelectedStartDateUnit: tempSelectedStartDateUnit ?? this.tempSelectedStartDateUnit,
+      tempSelectedStartDateUnit:
+          tempSelectedStartDateUnit ?? this.tempSelectedStartDateUnit,
     );
   }
 
@@ -161,4 +163,27 @@ class PendingLeaveState extends Equatable {
   ];
 }
 
-class ShowRatingDialog extends PendingLeaveState {}
+/// One-shot signal to show the rating dialog. It carries over all fields of
+/// the current state so emitting it never resets leaves/filters/search.
+class ShowRatingDialog extends PendingLeaveState {
+  ShowRatingDialog.from(PendingLeaveState s)
+    : super(
+        leaves: s.leaves,
+        groupedLeaves: s.groupedLeaves,
+        totalCount: s.totalCount,
+        currentPage: s.currentPage,
+        itemsPerPage: s.itemsPerPage,
+        isLoading: s.isLoading,
+        isPageLoading: s.isPageLoading,
+        searchQuery: s.searchQuery,
+        selectedFilters: s.selectedFilters,
+        selectedGroupBy: s.selectedGroupBy,
+        selectedStartDateUnit: s.selectedStartDateUnit,
+        groupExpanded: s.groupExpanded,
+        leaveLoading: s.leaveLoading,
+        errorMessage: s.errorMessage,
+        tempSelectedFilters: s.tempSelectedFilters,
+        tempSelectedGroupBy: s.tempSelectedGroupBy,
+        tempSelectedStartDateUnit: s.tempSelectedStartDateUnit,
+      );
+}

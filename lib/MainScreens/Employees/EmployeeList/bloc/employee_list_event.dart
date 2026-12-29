@@ -21,7 +21,7 @@ class InitializeEmployeeList extends EmployeeListEvent {
     this.preAppliedEmployeeIds,
     this.preAppliedFilterName,
     this.preApplied,
-    this.silent = false
+    this.silent = false,
   });
 }
 
@@ -43,8 +43,7 @@ class FetchEmployees extends EmployeeListEvent {
 /// Applies new filters and/or grouping, then triggers a full refresh from page 0.
 class ApplyFiltersAndGroupBy extends EmployeeListEvent {
   final List<String> filters;
-  final String?
-  groupBy;
+  final String? groupBy;
   final String? startDateUnit;
 
   ApplyFiltersAndGroupBy({
@@ -74,6 +73,13 @@ class ArchiveEmployee extends EmployeeListEvent {
   final int employeeId;
 
   ArchiveEmployee(this.employeeId);
+}
+
+/// Restores (reactivates) the selected archived employee.
+class UnarchiveEmployee extends EmployeeListEvent {
+  final int employeeId;
+
+  UnarchiveEmployee(this.employeeId);
 }
 
 /// Permanently deletes the selected employee.

@@ -1,9 +1,11 @@
+import '../../../CommonWidgets/core/network/user_agent_http_client.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:bloc/bloc.dart';
 import 'package:equatable/equatable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../CommonWidgets/core/network/odoo_server_database.dart';
 import '../services/network_service.dart';
 
 part 'login_event.dart';
@@ -45,6 +47,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         databases: [],
         selectedDatabase: null,
         errorMessage: "",
+        serverPicksDatabase: false,
+        usesRememberedDatabase: false,
       ),
     );
     await _loadUrlHistoryForProtocol(event.protocol);
@@ -90,6 +94,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         databases: [],
         selectedDatabase: null,
         errorMessage: "",
+        serverPicksDatabase: false,
+        usesRememberedDatabase: false,
       ),
     );
 
@@ -117,6 +123,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         databases: [],
         selectedDatabase: null,
         showManualDbInput: false,
+        serverPicksDatabase: false,
+        usesRememberedDatabase: false,
       ),
     );
 
@@ -162,31 +170,13 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
           success = true;
           break;
         } else {
-          emit(
-            state.copyWith(
-              databases: [],
-              selectedDatabase: null,
-              showManualDbInput: true,
-              url: host,
-              protocol: protocol,
-              errorMessage: "",
-            ),
-          );
+          await _settleHiddenDatabase(emit, host, protocol);
           success = true;
           break;
         }
       } catch (error) {
         if (error is Map && error.containsKey('data')) {
-          emit(
-            state.copyWith(
-              databases: [],
-              selectedDatabase: null,
-              showManualDbInput: true,
-              url: host,
-              protocol: protocol,
-              errorMessage: "",
-            ),
-          );
+          await _settleHiddenDatabase(emit, host, protocol);
           success = true;
           break;
         }
@@ -208,6 +198,67 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     }
 
     emit(state.copyWith(isLoading: false));
+  }
+
+  /// The server refused (or emptied) its database list (`list_db = False`).
+  ///
+  /// Settles the database without asking, in this order:
+  /// 1. the server's own database (`db_name` / single-match `dbfilter`),
+  /// 2. the database last signed into on that server from this device,
+  /// 3. otherwise manual entry, as before.
+  Future<void> _settleHiddenDatabase(
+    Emitter<LoginState> emit,
+    String host,
+    String protocol,
+  ) async {
+    final fullUrl = '$protocol$host';
+
+    if (await OdooServerDatabase.serverPicksDatabase(
+      fullUrl,
+      client: UserAgentHttpClient(),
+    )) {
+      emit(
+        state.copyWith(
+          databases: [],
+          selectedDatabase: '',
+          showManualDbInput: false,
+          serverPicksDatabase: true,
+          usesRememberedDatabase: false,
+          url: host,
+          protocol: protocol,
+          errorMessage: "",
+        ),
+      );
+      return;
+    }
+
+    final remembered = await OdooServerDatabase.rememberedDatabase(fullUrl);
+    if (remembered != null) {
+      emit(
+        state.copyWith(
+          databases: [],
+          selectedDatabase: remembered,
+          showManualDbInput: false,
+          serverPicksDatabase: false,
+          usesRememberedDatabase: true,
+          url: host,
+          protocol: protocol,
+          errorMessage: "",
+        ),
+      );
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        databases: [],
+        selectedDatabase: null,
+        showManualDbInput: true,
+        url: host,
+        protocol: protocol,
+        errorMessage: "",
+      ),
+    );
   }
 
   /// Loads saved URL history from local storage.

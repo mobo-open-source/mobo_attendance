@@ -1,3 +1,4 @@
+import 'package:mobo_attendance/CommonWidgets/shared/widgets/mobo_outlined_style.dart';
 import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,8 @@ import 'package:lottie/lottie.dart';
 import '../../../../CommonWidgets/core/language/translate_widget.dart';
 import '../../../../CommonWidgets/core/providers/language_provider.dart';
 import '../../../../CommonWidgets/globals.dart';
+import '../../../../CommonWidgets/shared/widgets/custom_search_textfield.dart';
+import '../../../../CommonWidgets/shared/widgets/mobo_filter_sheet.dart';
 import '../bloc/report_bloc.dart';
 import '../bloc/report_event.dart';
 import '../bloc/report_state.dart';
@@ -160,13 +163,66 @@ class _ReportViewState extends State<ReportView> {
   /// Opens bottom sheet for filter & group-by selection
   void _openFilterSheet(BuildContext context) {
     final reportBloc = context.read<ReportBloc>();
-    showModalBottomSheet(
+    final state = reportBloc.state;
+    final String? currentGroupBy = state.selectedGroupByOptions.isNotEmpty
+        ? state.selectedGroupByOptions.first
+        : null;
+    String? currentUnit;
+    if (currentGroupBy == 'check_in' && state.selectedCheckInUnits.isNotEmpty) {
+      currentUnit = state.selectedCheckInUnits.first;
+    } else if (currentGroupBy == 'check_out' &&
+        state.selectedCheckOutUnits.isNotEmpty) {
+      currentUnit = state.selectedCheckOutUnits.first;
+    }
+
+    const dateUnits = [
+      MoboFilterOption(id: 'year', label: 'Year'),
+      MoboFilterOption(id: 'quarter', label: 'Quarter'),
+      MoboFilterOption(id: 'month', label: 'Month'),
+      MoboFilterOption(id: 'week', label: 'Week'),
+      MoboFilterOption(id: 'day', label: 'Day'),
+    ];
+
+    showMoboFilterSheet(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      isDismissible: true,
-      enableDrag: true,
-      builder: (context) => FilterGroupBySheet(reportBloc: reportBloc),
+      filters: const [
+        MoboFilterOption(id: 'my_attendance', label: 'My Attendance'),
+        MoboFilterOption(id: 'my_team', label: 'My Team'),
+        MoboFilterOption(id: 'at_work', label: 'At Work'),
+        MoboFilterOption(id: 'errors', label: 'Errors'),
+        MoboFilterOption(id: 'last_7_days', label: 'Last 7 Days'),
+      ],
+      groupBys: const [
+        MoboGroupOption(
+          id: 'check_in',
+          label: 'Check In',
+          subOptions: dateUnits,
+          defaultSubOption: 'day',
+        ),
+        MoboGroupOption(id: 'employee', label: 'Employee'),
+        MoboGroupOption(
+          id: 'check_out',
+          label: 'Check Out',
+          subOptions: dateUnits,
+          defaultSubOption: 'day',
+        ),
+      ],
+      selectedFilterIds: List<String>.from(state.selectedFilters),
+      groupBy: currentGroupBy,
+      subOption: currentUnit,
+      onApply: (result) {
+        reportBloc.add(UpdateFilters(result.filterIds));
+        if (result.groupBy != null) {
+          reportBloc.add(
+            UpdateGroupBy(
+              groupBy: result.groupBy!,
+              unit: result.subOption ?? 'day',
+            ),
+          );
+        }
+        reportBloc.add(const LoadGraphData(page: 0));
+      },
+      onClearAll: () => reportBloc.add(ClearAllFiltersAndGroupBy()),
     );
   }
 
@@ -177,10 +233,10 @@ class _ReportViewState extends State<ReportView> {
     final locale = translationService.currentCode;
 
     return Scaffold(
-      backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+      backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
       appBar: AppBar(
         elevation: 0,
-        backgroundColor: isDark ? Colors.grey[900] : Colors.grey[50],
+        backgroundColor: isDark ? AppStyle.darkScaffold : Colors.grey[50],
         leading: IconButton(
           icon: Icon(
             HugeIcons.strokeRoundedArrowLeft01,
@@ -201,54 +257,13 @@ class _ReportViewState extends State<ReportView> {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 10),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                color: isDark ? const Color(0xFF2A2A2A) : Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
-                    blurRadius: 6,
-                    spreadRadius: 1,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: TextField(
-                onChanged: (value) {
-                  context.read<ReportBloc>().add(UpdateSearchText(value));
-                },
-                decoration: InputDecoration(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  hintText: translationService.getCached('Search by Employee'),
-                  hintStyle: TextStyle(
-                    color: isDark ? Colors.white70 : const Color(0xff1E1E1E),
-                    fontSize: 15,
-                  ),
-                  prefixIcon: IconButton(
-                    icon: Icon(
-                      HugeIcons.strokeRoundedFilterHorizontal,
-                      color: isDark ? Colors.grey[400] : Colors.grey[600],
-                      size: 18,
-                    ),
-                    tooltip: translationService.getCached('Filter & Group By'),
-                    onPressed: () => _openFilterSheet(context),
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide(
-                      color: isDark ? Colors.white : AppStyle.primaryColor,
-                    ),
-                  ),
-                ),
-              ),
+            child: CustomSearchTextField(
+              hintText: translationService.getCached('Search by Employee'),
+              filterTooltip: translationService.getCached('Filter & Group By'),
+              onFilterTap: () => _openFilterSheet(context),
+              onChanged: (value) {
+                context.read<ReportBloc>().add(UpdateSearchText(value));
+              },
             ),
           ),
           Row(
@@ -257,8 +272,7 @@ class _ReportViewState extends State<ReportView> {
               BlocBuilder<ReportBloc, ReportState>(
                 builder: (context, state) {
                   final hasFilters = state.selectedFilters.isNotEmpty;
-                  final hasGroupBy =
-                      (state.selectedGroupByOptions?.isNotEmpty ?? false);
+                  final hasGroupBy = (state.selectedGroupByOptions.isNotEmpty);
 
                   if (!hasFilters && !hasGroupBy) {
                     return Padding(
@@ -279,8 +293,8 @@ class _ReportViewState extends State<ReportView> {
 
                   String? groupDisplayName;
                   if (hasGroupBy &&
-                      state.selectedGroupByOptions?.isNotEmpty == true) {
-                    final selectedTech = state.selectedGroupByOptions!.first;
+                      state.selectedGroupByOptions.isNotEmpty == true) {
+                    final selectedTech = state.selectedGroupByOptions.first;
                     groupDisplayName = groupTechnicalNames.keys.firstWhere(
                       (key) => groupTechnicalNames[key] == selectedTech,
                       orElse: () => selectedTech,
@@ -296,12 +310,12 @@ class _ReportViewState extends State<ReportView> {
                             if (hasFilters)
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 4,
+                                  horizontal: 10,
+                                  vertical: 3,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: isDark ? Colors.white70 : Colors.black,
-                                  borderRadius: BorderRadius.circular(12),
+                                  color: isDark ? Colors.white : Colors.black,
+                                  borderRadius: BorderRadius.circular(15),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -312,22 +326,20 @@ class _ReportViewState extends State<ReportView> {
                                         locale,
                                       ),
                                       style: TextStyle(
-                                        fontSize: 12,
+                                        fontSize: 14,
                                         color: isDark
                                             ? Colors.black
                                             : Colors.white,
-                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
                                     const SizedBox(width: 4),
                                     tr(
                                       "Active",
                                       style: TextStyle(
-                                        fontSize: 12,
+                                        fontSize: 14,
                                         color: isDark
                                             ? Colors.black
                                             : Colors.white,
-                                        fontWeight: FontWeight.w500,
                                       ),
                                     ),
                                   ],
@@ -579,7 +591,9 @@ class _ReportViewState extends State<ReportView> {
                     if (state.isLoading) {
                       return Center(
                         child: LoadingAnimationWidget.staggeredDotsWave(
-                          color: isDark ? Colors.white : AppStyle.primaryColor,
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Colors.white
+                              : AppStyle.primaryColor,
                           size: 50,
                         ),
                       );
@@ -626,33 +640,10 @@ class _ReportViewState extends State<ReportView> {
                                     ClearAllFiltersAndGroupBy(),
                                   );
                                 },
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: isDark
-                                      ? Colors.white
-                                      : AppStyle.primaryColor,
-                                  side: BorderSide(
-                                    color: isDark
-                                        ? Colors.grey[600]!
-                                        : AppStyle.primaryColor.withOpacity(
-                                            0.3,
-                                          ),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                    vertical: 12,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
+                                style: MoboOutlinedStyle.button,
                                 child: tr(
                                   'Clear All Filters',
-                                  style: TextStyle(
-                                    color: isDark
-                                        ? Colors.white
-                                        : AppStyle.primaryColor,
-                                    fontWeight: FontWeight.w400,
-                                  ),
+                                  style: MoboOutlinedStyle.label,
                                 ),
                               ),
                             ],
@@ -882,9 +873,7 @@ class ReportChart extends StatelessWidget {
   /// Generates gradient-like shade for bars (darker for later indices)
   Color getPrimaryShade(int index, int total, bool isDark) {
     final double opacity = 0.8 + (0.6 * (index / total));
-    final color = isDark
-        ? Colors.white.withOpacity(opacity.clamp(0.8, 1.0))
-        : AppStyle.primaryColor.withOpacity(opacity.clamp(0.8, 1.0));
+    final color = AppStyle.primaryColor.withOpacity(opacity.clamp(0.8, 1.0));
 
     return color;
   }
@@ -942,7 +931,7 @@ class ReportChart extends StatelessWidget {
                 top: Radius.circular(6),
                 bottom: Radius.zero,
               ),
-              color: isDark ? Colors.white : AppStyle.primaryColor,
+              color: AppStyle.primaryColor,
             ),
           ],
         );
@@ -1050,16 +1039,14 @@ class ReportChart extends StatelessWidget {
       spots: spots,
       isCurved: true,
       curveSmoothness: 0.35,
-      color: isDark
-          ? Colors.white.withOpacity(0.6)
-          : AppStyle.primaryColor.withOpacity(0.6),
+      color: AppStyle.primaryColor.withOpacity(0.6),
       barWidth: 1,
       isStrokeCapRound: true,
       dotData: FlDotData(
         show: true,
         getDotPainter: (spot, percent, bar, index) => FlDotCirclePainter(
           radius: 4,
-          color: isDark ? Colors.white : AppStyle.primaryColor,
+          color: AppStyle.primaryColor,
           strokeWidth: 1,
           strokeColor: Colors.white,
         ),
@@ -1156,502 +1143,6 @@ class ReportChart extends StatelessWidget {
                 TextStyle(color: Colors.white),
               );
             }).toList();
-          },
-        ),
-      ),
-    );
-  }
-}
-
-/// Bottom sheet for selecting filters & grouping options in the report screen.
-///
-/// Uses temporary states in the bloc for preview-before-apply behavior.
-class FilterGroupBySheet extends StatelessWidget {
-  final ReportBloc reportBloc;
-
-  const FilterGroupBySheet({super.key, required this.reportBloc});
-
-  static const Map<String, String> filterTechnicalNames = {
-    "My Attendance": "my_attendance",
-    "My Team": "my_team",
-    "At Work": "at_work",
-    "Errors": "errors",
-    "Last 7 Days": "last_7_days",
-  };
-
-  static const Map<String, String> groupTechnicalNames = {
-    "Check In": "check_in",
-    "Employee": "employee",
-    "Check Out": "check_out",
-  };
-
-  static const Map<String, String> dateUnits = {
-    "Year": "year",
-    "Quarter": "quarter",
-    "Month": "month",
-    "Week": "week",
-    "Day": "day",
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final translationService = context.read<LanguageProvider>();
-
-    return DefaultTabController(
-      length: 2,
-      child: BlocProvider.value(
-        value: reportBloc,
-        child: BlocBuilder<ReportBloc, ReportState>(
-          builder: (context, state) {
-            return StatefulBuilder(
-              builder: (context, setDialogState) {
-                return Container(
-                  height: MediaQuery.of(context).size.height * 0.8,
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF232323) : Colors.white,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(16),
-                    ),
-                  ),
-                  child: Stack(
-                    children: [
-                      Column(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 16,
-                            ),
-                            child: Row(
-                              children: [
-                                tr(
-                                  'Filter & Group By',
-                                  style: TextStyle(
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.black87,
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const Spacer(),
-                                IconButton(
-                                  onPressed: () => Navigator.pop(context),
-                                  icon: Icon(
-                                    Icons.close,
-                                    color: isDark
-                                        ? Colors.white
-                                        : Colors.black54,
-                                  ),
-                                  splashRadius: 20,
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 16),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? Colors.grey[800]
-                                  : Colors.grey[100],
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: TabBar(
-                              indicator: BoxDecoration(
-                                color: isDark
-                                    ? Color(0xFF2A2A2A)
-                                    : AppStyle.primaryColor,
-                                borderRadius: BorderRadius.circular(10),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: isDark
-                                        ? Color(0xFF2A2A2A).withOpacity(0.3)
-                                        : AppStyle.primaryColor.withOpacity(
-                                            0.3,
-                                          ),
-                                    blurRadius: 8,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              indicatorPadding: const EdgeInsets.all(4),
-                              indicatorSize: TabBarIndicatorSize.tab,
-                              dividerColor: Colors.transparent,
-                              labelColor: Colors.white,
-                              unselectedLabelColor: isDark
-                                  ? Colors.grey[400]
-                                  : Colors.grey[600],
-                              labelStyle: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                              ),
-                              unselectedLabelStyle: TextStyle(
-                                fontWeight: FontWeight.w500,
-                                fontSize: 14,
-                              ),
-                              tabs: [
-                                Tab(
-                                  height: 48,
-                                  text: translationService.getCached('Filter'),
-                                ),
-                                Tab(
-                                  height: 48,
-                                  text: translationService.getCached(
-                                    'Group By',
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          Expanded(
-                            child: TabBarView(
-                              children: [
-                                SingleChildScrollView(
-                                  padding: const EdgeInsets.all(20),
-                                  child: Wrap(
-                                    spacing: 8,
-                                    runSpacing: 8,
-                                    children: filterTechnicalNames.keys.map((
-                                      label,
-                                    ) {
-                                      final tech = filterTechnicalNames[label]!;
-                                      final selected = state.selectedFilters
-                                          .contains(tech);
-                                      return FilterChip(
-                                        label: tr(
-                                          label,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            color: selected
-                                                ? Colors.white
-                                                : (isDark
-                                                      ? Colors.white70
-                                                      : Colors.black87),
-                                          ),
-                                        ),
-                                        selected: selected,
-                                        selectedColor: isDark
-                                            ? Color(0xFF131313)
-                                            : AppStyle.primaryColor,
-                                        backgroundColor: isDark
-                                            ? const Color(0xFF2A2A2A)
-                                            : Colors.white,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                        checkmarkColor: Colors.white,
-                                        onSelected: (val) {
-                                          final newFilters = List<String>.from(
-                                            state.selectedFilters,
-                                          );
-                                          if (val) {
-                                            newFilters.add(tech);
-                                          } else {
-                                            newFilters.remove(tech);
-                                          }
-                                          reportBloc.add(
-                                            UpdateFilters(newFilters),
-                                          );
-                                        },
-                                      );
-                                    }).toList(),
-                                  ),
-                                ),
-
-                                ListView(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                  ),
-                                  children: groupTechnicalNames.keys.map((
-                                    label,
-                                  ) {
-                                    final tech = groupTechnicalNames[label]!;
-                                    final isSelected = state
-                                        .selectedGroupByOptions
-                                        .contains(tech);
-
-                                    if (label == "Check In" ||
-                                        label == "Check Out") {
-                                      final isCheckIn = label == "Check In";
-                                      final currentUnits = isCheckIn
-                                          ? state.selectedCheckInUnits
-                                          : state.selectedCheckOutUnits;
-
-                                      return Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          GestureDetector(
-                                            onTap: () {
-                                              reportBloc.add(
-                                                UpdateGroupBy(
-                                                  groupBy: tech,
-                                                  unit: 'day',
-                                                ),
-                                              );
-                                            },
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    vertical: 12,
-                                                  ),
-                                              margin: const EdgeInsets.only(
-                                                bottom: 6,
-                                                left: 12,
-                                              ),
-                                              child: Row(
-                                                children: [
-                                                  Icon(
-                                                    isSelected
-                                                        ? Icons
-                                                              .radio_button_checked
-                                                        : Icons
-                                                              .radio_button_unchecked,
-                                                    color: isSelected
-                                                        ? (isDark
-                                                              ? Colors.white
-                                                              : AppStyle
-                                                                    .primaryColor)
-                                                        : Colors.grey,
-                                                    size: 22,
-                                                  ),
-                                                  const SizedBox(width: 10),
-                                                  tr(
-                                                    label,
-                                                    style: TextStyle(
-                                                      color: isDark
-                                                          ? Colors.white70
-                                                          : Colors.black87,
-                                                      fontSize: 15,
-                                                      fontWeight:
-                                                          FontWeight.w500,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                          if (isSelected)
-                                            ...dateUnits.keys.map((unitLabel) {
-                                              final unitTech =
-                                                  dateUnits[unitLabel]!;
-                                              final unitSelected = currentUnits
-                                                  .contains(unitTech);
-                                              return GestureDetector(
-                                                onTap: () {
-                                                  reportBloc.add(
-                                                    UpdateGroupBy(
-                                                      groupBy: tech,
-                                                      unit: unitTech,
-                                                    ),
-                                                  );
-                                                },
-                                                child: Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        vertical: 12,
-                                                        horizontal: 18,
-                                                      ),
-                                                  margin: const EdgeInsets.only(
-                                                    bottom: 6,
-                                                    left: 40,
-                                                  ),
-
-                                                  child: Row(
-                                                    children: [
-                                                      Icon(
-                                                        unitSelected
-                                                            ? Icons
-                                                                  .radio_button_checked
-                                                            : Icons
-                                                                  .radio_button_unchecked,
-                                                        color: unitSelected
-                                                            ? (isDark
-                                                                  ? Colors.white
-                                                                  : AppStyle
-                                                                        .primaryColor)
-                                                            : Colors.grey,
-                                                        size: 20,
-                                                      ),
-                                                      const SizedBox(width: 10),
-                                                      tr(
-                                                        unitLabel,
-                                                        style: TextStyle(
-                                                          color: isDark
-                                                              ? Colors.white70
-                                                              : Colors.black87,
-                                                          fontSize: 14,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ),
-                                              );
-                                            }).toList(),
-                                        ],
-                                      );
-                                    }
-
-                                    return GestureDetector(
-                                      onTap: () {
-                                        reportBloc.add(
-                                          const UpdateGroupBy(
-                                            groupBy: 'employee',
-                                          ),
-                                        );
-                                      },
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 12,
-                                        ),
-                                        margin: const EdgeInsets.only(
-                                          bottom: 6,
-                                          left: 12,
-                                        ),
-
-                                        child: Row(
-                                          children: [
-                                            Icon(
-                                              isSelected
-                                                  ? Icons.radio_button_checked
-                                                  : Icons
-                                                        .radio_button_unchecked,
-                                              color: isSelected
-                                                  ? (isDark
-                                                        ? Colors.white
-                                                        : AppStyle.primaryColor)
-                                                  : Colors.grey,
-                                              size: 22,
-                                            ),
-                                            const SizedBox(width: 10),
-                                            tr(
-                                              label,
-                                              style: TextStyle(
-                                                color: isDark
-                                                    ? Colors.white70
-                                                    : Colors.black87,
-                                                fontSize: 15,
-                                                fontWeight: FontWeight.w500,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  }).toList(),
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          Container(
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? Colors.grey[850]
-                                  : Colors.grey[50],
-                              border: Border(
-                                top: BorderSide(
-                                  color: isDark
-                                      ? Colors.grey[700]!
-                                      : Colors.grey[200]!,
-                                ),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton(
-                                    onPressed: () {
-                                      reportBloc.add(
-                                        ClearAllFiltersAndGroupBy(),
-                                      );
-                                      Navigator.pop(context);
-                                    },
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: isDark
-                                          ? Colors.white
-                                          : Colors.black87,
-                                      side: BorderSide(
-                                        color: isDark
-                                            ? Colors.grey[600]!
-                                            : Colors.grey[300]!,
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 12,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                    ),
-                                    child: tr(
-                                      'Clear All',
-                                      style: TextStyle(
-                                        color: isDark
-                                            ? Colors.white
-                                            : Colors.black,
-                                        fontWeight: FontWeight.normal,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  flex: 2,
-                                  child: ElevatedButton(
-                                    onPressed: () {
-                                      reportBloc.add(
-                                        const LoadGraphData(page: 0),
-                                      );
-                                      Navigator.pop(context);
-                                    },
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: isDark
-                                          ? Colors.white
-                                          : AppStyle.primaryColor,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 12,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                    ),
-                                    child: tr(
-                                      'Apply',
-                                      style: TextStyle(
-                                        color: isDark
-                                            ? Colors.black
-                                            : Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (state.filterLoading)
-                        Center(
-                          child: LoadingAnimationWidget.staggeredDotsWave(
-                            color: isDark
-                                ? Colors.white
-                                : AppStyle.primaryColor,
-                            size: 50,
-                          ),
-                        ),
-                    ],
-                  ),
-                );
-              },
-            );
           },
         ),
       ),

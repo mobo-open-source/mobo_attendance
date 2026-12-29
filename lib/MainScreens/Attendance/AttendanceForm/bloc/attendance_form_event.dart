@@ -26,14 +26,6 @@ class InitializeAttendance extends AttendanceFormEvent {
   List<Object?> get props => [attendanceId, workingHours];
 }
 
-/// Event to fetch all required employee details and user access rights.
-///
-/// Typically used to populate employee dropdowns and determine if
-/// the current user can edit attendance records.
-class InitializeAttendanceDetails extends AttendanceFormEvent {
-  InitializeAttendanceDetails();
-}
-
 /// Event to enable editing mode for the attendance form.
 ///
 /// When handled, [AttendanceFormBloc] sets the form to an editable state.

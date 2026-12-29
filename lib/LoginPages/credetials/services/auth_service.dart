@@ -1,3 +1,4 @@
+import '../../../CommonWidgets/core/network/user_agent_http_client.dart';
 import 'dart:convert';
 import 'package:local_auth/local_auth.dart';
 import 'package:odoo_rpc/odoo_rpc.dart';
@@ -5,6 +6,18 @@ import 'package:odoo_rpc/odoo_rpc.dart';
 import '../../../CommonWidgets/core/security/self_signed.dart';
 import '../../login/models/auth_model.dart';
 import '../../login/models/session_model.dart';
+
+/// Thrown when the Odoo database subscription has expired.
+class DatabaseExpiredException implements Exception {
+  final String message;
+  const DatabaseExpiredException([
+    this.message =
+        'This database has expired. Please renew your Odoo subscription or contact your administrator.',
+  ]);
+
+  @override
+  String toString() => 'DatabaseExpiredException: $message';
+}
 
 /// Handles all authentication-related operations:
 /// - Biometric authentication (Local device security)
@@ -29,17 +42,15 @@ class AuthService {
   /// - error → Unexpected runtime error
   Future<AuthenticationResult> authenticateWithBiometrics() async {
     try {
-      bool canCheckBiometrics = await _auth.canCheckBiometrics;
-      List<BiometricType> availableBiometrics = await _auth
-          .getAvailableBiometrics();
+      final bool isSupported = await _auth.isDeviceSupported();
 
-      if (canCheckBiometrics && availableBiometrics.isNotEmpty) {
+      if (isSupported) {
         try {
           final bool authenticate = await _auth.authenticate(
             localizedReason: 'Authenticate to access the app',
             options: const AuthenticationOptions(
               stickyAuth: true,
-              biometricOnly: true,
+              biometricOnly: false,
             ),
           );
           return authenticate
@@ -98,6 +109,33 @@ class AuthService {
     );
     final data = jsonDecode(response.body);
     return Map<String, dynamic>.from(data['result']);
+  }
+
+  /// Returns true when the server reports the database as expired.
+  ///
+  /// Odoo Enterprise exposes `expiration_date` in the session info. Any
+  /// failure while checking is ignored so that login is never blocked by
+  /// the check itself.
+  Future<bool> isDatabaseExpired(String url, String sessionId) async {
+    try {
+      final info = await getSessionInfo(url, sessionId);
+      final raw = info['expiration_date'];
+      if (raw == null || raw == false || raw.toString().isEmpty) return false;
+      final expiry = DateTime.tryParse(raw.toString().replaceFirst(' ', 'T'));
+      if (expiry == null) return false;
+      return DateTime.now().toUtc().isAfter(
+        DateTime.utc(
+          expiry.year,
+          expiry.month,
+          expiry.day,
+          expiry.hour,
+          expiry.minute,
+          expiry.second,
+        ),
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Generic RPC call using existing session cookie.
@@ -164,7 +202,7 @@ class AuthService {
     sessionId,
   }) async {
     try {
-      final client = OdooClient(url);
+      final client = OdooClient(url, httpClient: UserAgentHttpClient());
       final session;
       int userId = 0;
 
